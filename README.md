@@ -4,6 +4,7 @@ My personal skills repository.
 
 | Skill | Purpose |
 | --- | --- |
+| [grill-with-code](skills/grill-with-code/SKILL.md) | Grill a plan or design, showing each option as a code sketch; writes no docs. |
 | [simplification-review](skills/simplification-review/SKILL.md) | Rank evidence-backed opportunities to remove superfluous abstractions, mechanisms, and optional features. |
 | [visual-plan](skills/visual-plan/SKILL.md) | Turn a spec or issue into a collapsible file-tree implementation plan with concise pseudocode diffs. |
 
@@ -22,6 +23,16 @@ pi install git:github.com/meffmadd/skills
 ```
 
 ## Usage
+
+### grill-with-code
+
+User-invoked only:
+
+```text
+/skill:grill-with-code <plan or design to stress-test>
+```
+
+The skill runs the `grilling` skill (install it alongside, e.g. from [mattpocock/skills](https://github.com/mattpocock/skills)) and sketches each option as code from your codebase, so you compare code rather than descriptions. Unlike `grill-with-docs` it writes nothing: no ADRs, glossary or notes.
 
 ### simplification-review
 
