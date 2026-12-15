@@ -1,4 +1,4 @@
-# swipe-left
+# 🔥 swipe-left
 
 **Swipe left on your agent's sloppy code.**
 
@@ -9,7 +9,14 @@
 
 <!-- demo GIF -->
 
-swipe-left is an agent skill. It hunts four flavours of slop with the `simplification-review` skill: over-engineered code (abstractions and helpers nobody needs), over-cautious code (checks for cases that can't happen), over-robust code (retries and fallbacks for failures that don't occur) and over-tested code (tests that repeat each other or pin details). Each find becomes a card: the code as the photo, a plain-words bio, the lines it would save. A swipe only records your decision; your code changes only through an action you choose.
+swipe-left is an agent skill. It hunts four flavours of slop with the `simplification-review` skill:
+
+- **Over-engineered:** abstractions and helpers nobody needs.
+- **Over-cautious:** checks for cases that can't happen.
+- **Over-robust:** retries and fallbacks for failures that don't occur.
+- **Over-tested:** tests that repeat each other or pin details.
+
+Each find becomes a card: the code as the photo, a plain-words bio, the lines it would save. A swipe only records your decision; your code changes only through an action you choose.
 
 ## Installing
 
@@ -19,7 +26,7 @@ npx skills add meffmadd/skills --skill swipe-left simplification-review
 
 ## Features
 
-- **Swipe:** ← remove, → keep, with keys and undo.
+- **Swipe:** ← remove, → keep, with keys and undo. When the five are done, deal more.
 - **History:** every swipe and chat per card, in a drawer, kept across runs.
 - **Live connection to your agent:** the agent waits on the page while you swipe.
   - **Ask:** swipe up and type a question; the agent answers right away, and the card comes back with the answer.

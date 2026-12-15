@@ -206,6 +206,9 @@
   .done h2 { margin: 0 0 12px; font-size: 40px; font-weight: 900; letter-spacing: -0.03em; background: linear-gradient(90deg, var(--brand-a), var(--brand-b)); -webkit-background-clip: text; background-clip: text; color: transparent; }
   .done p { color: var(--muted); margin: 4px 0; max-width: 46ch; }
   .done b { color: var(--ink); }
+  .end-buttons { display: flex; gap: 10px; margin-top: 18px; }
+  .end-buttons button { border: 0; border-radius: 999px; padding: 11px 20px; font-weight: 700; cursor: pointer; background: var(--card); color: var(--ink); box-shadow: 0 6px 18px rgb(17 24 39 / 0.13); }
+  .end-buttons button.primary { color: #fff; background: linear-gradient(90deg, var(--brand-a), var(--brand-b)); }
   .error h2 { background: none; color: var(--nope); }
   .scrim { display: none; }
 
@@ -284,7 +287,8 @@
   let actions = [];    // labels of the actions in .swipe-left/settings.json
   let busy = false;
   let dragging = false;
-  let finished = false;
+  let finished = false; // the human said "I'm done"; the server stops
+  let dealing = false;  // the agent is dealing more cards
   let openId = null;   // the card whose thread is open
   const history = [];  // this run's swipes, for undo: { card, status }
   const seen = new Map(); // agent messages seen per card
@@ -432,6 +436,7 @@
     if (front) cards.sort((a, b) => (b.id === front) - (a.id === front));
     all = data.candidates;
     actions = data.actions || [];
+    if (data.dealing !== undefined) dealing = data.dealing;
     const before = waitingFor;
     waitingFor = data.waiting;
     const back = before.filter((w) => !waitingFor.some((x) => x.id === w.id));
@@ -462,7 +467,8 @@
     $("count").textContent = cards.length ? `${history.length + 1} of ${history.length + cards.length}` : "";
     buttons.undo.disabled = busy || history.length === 0 || cards.length === 0;
     buttons.keep.disabled = buttons.remove.disabled = buttons.ask.disabled = busy || cards.length === 0;
-    if (cards.length === 0) return waitingFor.length ? renderWaiting() : renderDone();
+    $("nav").hidden = $("hint").hidden = cards.length === 0;
+    if (cards.length === 0) return waitingFor.length ? renderWaiting() : dealing ? renderDealing() : renderDone();
     if (cards[1]) {
       const behind = renderCard(cards[1]);
       behind.classList.add("behind");
@@ -481,19 +487,49 @@
     stack.append(box);
   }
 
+  function renderDealing() {
+    const box = el("div", "done");
+    box.append(el("h2", "", "Dealing more…"));
+    box.append(el("p", "", "The agent is looking for more slop. New cards show up here by themselves; this can take a few minutes."));
+    stack.append(box);
+  }
+
   function renderDone() {
-    finished = true;
     const box = el("div", "done");
     const names = (s) => history.filter((h) => h.status === s).map((h) => h.card.title).join(", ") || "none";
-    box.append(el("h2", "", "That's the deck"));
-    const removed = el("p"); removed.append(el("b", "", "Removed: "), document.createTextNode(names("remove")));
-    const kept = el("p"); kept.append(el("b", "", "Kept: "), document.createTextNode(names("keep")));
-    box.append(removed, kept, el("p", "", "Your choices and chats are saved in .swipe-left/. You can close this tab."));
+    box.append(el("h2", "", finished ? "See you next time" : history.length ? "That's the deck" : "No cards right now"));
+    if (history.length) {
+      const removed = el("p"); removed.append(el("b", "", "Removed: "), document.createTextNode(names("remove")));
+      const kept = el("p"); kept.append(el("b", "", "Kept: "), document.createTextNode(names("keep")));
+      box.append(removed, kept);
+    }
+    if (finished) {
+      box.append(el("p", "", "Your choices and chats are saved in .swipe-left/. You can close this tab."));
+    } else {
+      const row = el("div", "end-buttons");
+      const more = el("button", "primary", "🔥 Deal me more");
+      const stop = el("button", "", "I'm done");
+      more.addEventListener("click", async () => {
+        try {
+          const data = await post("/api/more", {});
+          dealing = data.dealing;
+          merge(data);
+        } catch (e) {
+          return showError(e.message);
+        }
+        render();
+      });
+      stop.addEventListener("click", async () => {
+        try { await post("/api/finish", {}); } catch { /* the server may already be gone */ }
+        finished = true;
+        $("composer").hidden = true;
+        render();
+        renderHistory();
+      });
+      row.append(more, stop);
+      box.append(row);
+    }
     stack.append(box);
-    $("nav").hidden = true;
-    $("hint").hidden = true;
-    $("composer").hidden = true;
-    $("composer-hint").textContent = "The run is over; ask again in the next one.";
   }
 
   function showError(msg) {
@@ -856,9 +892,9 @@
       return; // the server stops once the deck is done
     }
     if (finished || busy || dragging || !data.cards) return;
-    const before = key();
+    const before = key() + dealing;
     merge(data);
-    if (key() === before && !(cards.length === 0 && waitingFor.length === 0)) return;
+    if (key() + dealing === before) return;
     renderHistory();
     render();
   }

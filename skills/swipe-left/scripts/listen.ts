@@ -3,6 +3,7 @@
 // Prints one of:
 //   question <id>: <text>      answer it with answer.ts, then listen again
 //   action <id> (<label>): <prompt>   do what the prompt says, report with answer.ts, then listen again
+//   more                       the human wants another deck: refresh, then listen again
 //   quiet                      nothing happened for a while: listen again
 //   done ...                   the deck is swiped through and every question answered
 //   gone                       the server is not running
@@ -31,6 +32,8 @@ if (ev.type === "question") {
 } else if (ev.type === "action") {
   console.log(`action ${ev.id} (${ev.label}): ${ev.prompt}`);
   console.log(`card: .swipe-left/candidates/${ev.id}.json (${ev.title})`);
+} else if (ev.type === "more") {
+  console.log("more: the human wants another deck. Run Refresh with this run's focus, then listen again.");
 } else if (ev.type === "done") {
   console.log(`done. removed: ${names(ev.removed)}. kept: ${names(ev.kept)}.`);
 } else {

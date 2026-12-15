@@ -17,11 +17,12 @@ Paths below are relative to this skill's directory. Run the scripts with Node â‰
 
 ## Swipe
 
-1. Run `node scripts/lint.ts`. When it reports findings or `deck 0`, run [Refresh](#refresh) first.
+1. Run `node scripts/lint.ts`. When it reports findings, run [Refresh](#refresh) first. An empty deck is fine: the page offers to deal more.
 2. Start `node scripts/serve.ts` in the background and open the URL it prints in the human's browser (`open` on macOS, `xdg-open` on Linux).
 3. **Listen.** Run `node scripts/listen.ts <url>` in the foreground. It waits up to four minutes for the human, prints one line, and exits:
    - `question <id>: <text>`: read the card and the code it points at, then answer with `node scripts/answer.ts <id> "<answer>"`. The page shows the answer and puts the card back at the end of the deck while the human keeps swiping. When the answer shows the card was wrong, also correct the card, or delete it when it no longer holds. Listen again.
    - `action <id> (<label>): <prompt>`: the human removed the card and chose one of the settings' actions. Do what the prompt says for that card, then report the outcome in a sentence or two with `node scripts/answer.ts <id> "<report>"`. Listen again.
+   - `more`: the human finished the deck and wants another. Run [Refresh](#refresh) with this run's focus; the page shows the new cards by itself. Listen again.
    - `quiet`: listen again.
    - `done ...` or `gone`: the run is over; go to step 4.
 

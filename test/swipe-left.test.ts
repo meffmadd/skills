@@ -217,6 +217,7 @@ test("serve records swipes and chats, hands questions to listen, takes answers b
   assert.deepEqual([s.cards.map((c: Candidate) => c.id), s.waiting], [[id(2)], []]);
   const listening = run("listen.ts", [url]);
   await decide({ id: id(2), status: "keep" });
+  await post("finish", {});
   assert.match((await listening).out, /^done\. removed: upload-retry-loop-3\. kept: upload-retry-loop-1, upload-retry-loop-2\./);
   assert.equal(await exited, 0);
   assert.match((await run("listen.ts", [url])).out, /^gone/);
@@ -253,8 +254,34 @@ test("serve hands a left swipe's action to listen, and the deck waits for the re
   assert.deepEqual((await (await fetch(`${url}api/deck`)).json()).waiting.map((w: { id: string }) => w.id), ["upload-retry-loop-1"]);
   const listening = run("listen.ts", [url]);
   assert.match((await run("answer.ts", ["upload-retry-loop-1", "Branch", "and", "issue", "done."], root)).out, /answered/);
-  await fetch(`${url}api/deck`); // the page's poll notices the run is over
+  await post("finish", {});
   assert.match((await listening).out, /^done\. removed: upload-retry-loop-1, upload-retry-loop-2\. kept: none\./);
+  assert.equal(await exited, 0);
+});
+
+test("an ended deck waits for the human: more goes to listen, and a closed page ends the run", async (t) => {
+  const root = repo(1);
+  const child = spawn(process.execPath, [join(skill, "scripts", "serve.ts"), root], { env: { ...process.env, SWIPE_LEFT_GONE_MS: "400" } });
+  t.after(() => child.kill());
+  let out = "";
+  const exited = new Promise<number | null>((ok) => child.on("exit", ok));
+  const url = await new Promise<string>((ok) => child.stdout.on("data", (d) => { out += d; const m = out.match(/http:\/\/\S+\//); if (m) ok(m[0]); }));
+  const post = (path: string, body: object) => fetch(`${url}api/${path}`, { method: "POST", body: JSON.stringify(body) }).then((r) => r.json());
+
+  await post("decide", { id: "upload-retry-loop-1", status: "keep" });
+  assert.equal((await post("more", {})).dealing, true);
+  assert.match((await run("listen.ts", [url])).out, /^more: the human wants another deck/);
+  // While the agent deals, the run does not end, even with the page gone.
+  await new Promise((ok) => setTimeout(ok, 900));
+  assert.equal(child.exitCode, null);
+
+  // A new card ends the dealing; once the page is gone again, the run ends.
+  const extra = { ...structuredClone(example), id: "upload-retry-loop-9", rank: 1 };
+  writeFileSync(candidatePath(root, extra.id), JSON.stringify(extra));
+  const s = await (await fetch(`${url}api/deck`)).json();
+  assert.deepEqual([s.cards.map((c: Candidate) => c.id), s.dealing], [["upload-retry-loop-9"], false]);
+  await post("decide", { id: "upload-retry-loop-9", status: "remove" });
+  assert.match((await run("listen.ts", [url])).out, /^done\. removed: upload-retry-loop-9\. kept: upload-retry-loop-1\./);
   assert.equal(await exited, 0);
 });
 

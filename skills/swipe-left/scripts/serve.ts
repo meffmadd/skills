@@ -1,8 +1,8 @@
 // Serves the swipe UI for a repository's deck, records each swipe and message in .swipe-left/,
 // and hands questions to the agent through GET /api/listen (see listen.ts).
 // Usage: node serve.ts [repo-dir]   (default: the current directory; port from SWIPE_LEFT_PORT, else any free one)
-// Exits 0 once the deck is swiped through and every question is answered,
-// 1 when the lint has findings or the deck is empty.
+// Exits 0 once nothing is left to swipe or answer and the human is done ("I'm done" on the page,
+// or the page closed for a while), 1 when the lint has findings.
 
 import { readFileSync, writeFileSync } from "node:fs";
 import { createServer, type IncomingMessage, type ServerResponse } from "node:http";
@@ -15,6 +15,8 @@ const page = readFileSync(join(import.meta.dirname, "..", "ui", "index.html"));
 const LISTEN_MS = Number(process.env.SWIPE_LEFT_LISTEN_MS ?? 240_000);
 // After the deck is done, how long the server waits for a listener to collect "done".
 const DONE_GRACE_MS = Number(process.env.SWIPE_LEFT_DONE_GRACE_MS ?? 30_000);
+// How long the page may be gone (no poll) before an ended deck counts as done.
+const GONE_MS = Number(process.env.SWIPE_LEFT_GONE_MS ?? 30_000);
 
 const start = lint(root);
 if (start.findings.length) {
@@ -22,14 +24,11 @@ if (start.findings.length) {
   console.log("lint failed: run /swipe-left refresh");
   process.exit(1);
 }
-if (deck(start.candidates).length === 0) {
-  console.log("the deck is empty: run /swipe-left refresh");
-  process.exit(1);
-}
 
 type Event =
   | { type: "question"; id: string; title: string; question: string }
   | { type: "action"; id: string; title: string; label: string; prompt: string }
+  | { type: "more" }
   | { type: "done"; removed: string[]; kept: string[] }
   | { type: "quiet" };
 
@@ -39,6 +38,8 @@ const decided = new Map<string, { status: string; before: string }>();
 const events: Event[] = [];
 const listeners: { res: ServerResponse; timer: ReturnType<typeof setTimeout> }[] = [];
 let finished = false;
+let dealing = false; // the human asked for more cards and the agent is dealing them
+let lastSeen = 0; // the page's last poll; 0 until the page has been opened
 
 // Questions and actions left from an earlier run go to the agent first.
 for (const c of start.candidates.filter(waiting)) {
@@ -93,9 +94,14 @@ function drop(listener: (typeof listeners)[number], event?: Event) {
   if (event) send(listener.res, 200, event);
 }
 
-/** Ends the run once nothing is left to swipe and no question waits for an answer. */
-function finishIfDone(s: ReturnType<typeof state>) {
-  if (finished || decided.size === 0 || s.cards.length > 0 || s.waiting.length > 0) return;
+/**
+ * Ends the run once nothing is left to swipe or answer, when the human says so (`force`),
+ * or when the page, once opened, has been gone for a while.
+ */
+function finishIfDone(s: ReturnType<typeof state>, force = false) {
+  if (s.cards.length > 0) dealing = false;
+  if (finished || s.cards.length > 0 || s.waiting.length > 0) return;
+  if (!force && (lastSeen === 0 || dealing || Date.now() - lastSeen < GONE_MS)) return;
   finished = true;
   const list = (status: string) => [...decided].filter(([, v]) => v.status === status).map(([k]) => k);
   const removed = list("remove");
@@ -158,9 +164,7 @@ async function decide(req: IncomingMessage, res: ServerResponse) {
     console.log(`${c.status} ${id}${action ? `: ${action.label}` : ""}`);
     if (action) emit({ type: "action", id, title: c.title, label: action.label, prompt: action.prompt });
   }
-  const s = state();
-  send(res, 200, s);
-  finishIfDone(s);
+  send(res, 200, state());
 }
 
 /** A message of the human's on any card; `ask` marks it as the swipe up on a card of the deck. */
@@ -212,9 +216,20 @@ const server = createServer((req, res) => {
       return res.end(page);
     }
     if (req.method === "GET" && req.url === "/api/deck") {
+      lastSeen = Date.now();
       const s = state();
-      send(res, 200, s);
-      return finishIfDone(s);
+      if (s.cards.length > 0) dealing = false;
+      return send(res, 200, { ...s, dealing });
+    }
+    if (req.method === "POST" && req.url === "/api/more") {
+      dealing = true;
+      console.log("more: the human wants another deck");
+      emit({ type: "more" });
+      return send(res, 200, { ...state(), dealing });
+    }
+    if (req.method === "POST" && req.url === "/api/finish") {
+      finishIfDone(state(), true);
+      return send(res, 200, { finished });
     }
     if (req.method === "GET" && req.url === "/api/listen") return listen(res);
     const fail = (e: unknown) => send(res, 500, { error: String(e) });
@@ -226,6 +241,14 @@ const server = createServer((req, res) => {
     send(res, 500, { error: String(e) });
   }
 });
+
+setInterval(() => {
+  try {
+    finishIfDone(state());
+  } catch {
+    // a card mid-write by the agent; the next check sees it whole
+  }
+}, Math.min(5000, GONE_MS));
 
 server.listen(Number(process.env.SWIPE_LEFT_PORT ?? 0), "127.0.0.1", () => {
   const { port } = server.address() as { port: number };
