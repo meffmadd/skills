@@ -932,6 +932,10 @@
     })
     .catch((e) => showError(e.message));
 
+  // The server ends an ended deck's run once the page is gone; a background tab polls too rarely to tell.
+  addEventListener("pagehide", () => navigator.sendBeacon("/api/bye"));
+  addEventListener("pageshow", (e) => { if (e.persisted) poll(); });
+
   // Picks up answers the agent writes while the human keeps swiping.
   const key = () => JSON.stringify([cards.map((c) => c.id + ":" + (c.chat || []).length), all.map((c) => c.status + (c.chat || []).length)]);
   async function poll() {

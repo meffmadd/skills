@@ -2,7 +2,7 @@
 // and hands questions to the agent through GET /api/listen (see listen.ts).
 // Usage: node serve.ts [repo-dir]   (default: the current directory; port from SWIPE_LEFT_PORT, else any free one)
 // Exits 0 once nothing is left to swipe or answer and the human is done ("I'm done" on the page,
-// or the page closed for a while), 1 when the lint has findings.
+// or the page gone: closed, as it says on leaving, or silent for GONE_MS), 1 when the lint has findings.
 
 import { readFileSync, writeFileSync } from "node:fs";
 import { createServer, type IncomingMessage, type ServerResponse } from "node:http";
@@ -15,8 +15,11 @@ const page = readFileSync(join(import.meta.dirname, "..", "ui", "index.html"));
 const LISTEN_MS = Number(process.env.SWIPE_LEFT_LISTEN_MS ?? 240_000);
 // After the deck is done, how long the server waits for a listener to collect "done".
 const DONE_GRACE_MS = Number(process.env.SWIPE_LEFT_DONE_GRACE_MS ?? 30_000);
-// How long the page may be gone (no poll) before an ended deck counts as done.
-const GONE_MS = Number(process.env.SWIPE_LEFT_GONE_MS ?? 30_000);
+// How long the page may be silent (no poll) before it counts as gone: a fallback for a page that never
+// said bye. Long, since a browser polls a tab in the background as rarely as once a minute.
+const GONE_MS = Number(process.env.SWIPE_LEFT_GONE_MS ?? 600_000);
+// After the page says bye, how long it has to poll again (a reload) before it counts as gone.
+const BYE_MS = 2000;
 
 const start = lint(root);
 if (start.findings.length) {
@@ -44,6 +47,7 @@ const listeners: { res: ServerResponse; timer: ReturnType<typeof setTimeout> }[]
 let finished = false;
 let dealing = false; // the human asked for more cards and the agent is dealing them
 let lastSeen = 0; // the page's last poll; 0 until the page has been opened
+let byeAt = 0; // when the page said bye on leaving; 0 again once it polls
 
 // Questions and actions left from an earlier run go to the agent first.
 for (const c of start.candidates.filter(waiting)) {
@@ -100,12 +104,13 @@ function drop(listener: (typeof listeners)[number], event?: Event) {
 
 /**
  * Ends the run once nothing is left to swipe or answer, when the human says so (`force`),
- * or when the page, once opened, has been gone for a while.
+ * or when the page, once opened, is gone: it said bye and did not come back, or stopped polling long ago.
  */
 function finishIfDone(s: ReturnType<typeof state>, force = false) {
   if (s.cards.length > 0) dealing = false;
   if (finished || s.cards.length > 0 || s.waiting.length > 0) return;
-  if (!force && (lastSeen === 0 || dealing || Date.now() - lastSeen < GONE_MS)) return;
+  const gone = byeAt ? Date.now() - byeAt >= BYE_MS : Date.now() - lastSeen >= GONE_MS;
+  if (!force && (lastSeen === 0 || dealing || !gone)) return;
   finished = true;
   const changed = s.candidates.filter((c) => startStatus.has(c.id) && startStatus.get(c.id) !== c.status);
   const list = (status: string) => changed.filter((c) => c.status === status).map((c) => c.id);
@@ -240,6 +245,7 @@ const server = createServer((req, res) => {
     }
     if (req.method === "GET" && req.url === "/api/deck") {
       lastSeen = Date.now();
+      byeAt = 0;
       const s = state();
       if (s.cards.length > 0) dealing = false;
       return send(res, 200, { ...s, dealing });
@@ -254,6 +260,12 @@ const server = createServer((req, res) => {
       finishIfDone(state(), true);
       return send(res, 200, { finished });
     }
+    if (req.method === "POST" && req.url === "/api/bye") {
+      byeAt = Date.now();
+      setTimeout(check, BYE_MS);
+      res.writeHead(204);
+      return res.end();
+    }
     if (req.method === "GET" && req.url === "/api/listen") return listen(res);
     const fail = (e: unknown) => send(res, 500, { error: String(e) });
     if (req.method === "POST" && req.url === "/api/decide") return void decide(req, res).catch(fail);
@@ -265,13 +277,14 @@ const server = createServer((req, res) => {
   }
 });
 
-setInterval(() => {
+function check() {
   try {
     finishIfDone(state());
   } catch {
     // a card mid-write by the agent; the next check sees it whole
   }
-}, Math.min(5000, GONE_MS));
+}
+setInterval(check, Math.min(5000, GONE_MS));
 
 server.listen(Number(process.env.SWIPE_LEFT_PORT ?? 0), "127.0.0.1", () => {
   const { port } = server.address() as { port: number };

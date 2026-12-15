@@ -343,6 +343,33 @@ test("an ended deck waits for the human: more goes to listen, and a closed page 
   assert.equal(await exited, 0);
 });
 
+test("a page that says bye ends an ended deck's run at once, unless it polls again", async (t) => {
+  const root = repo(1);
+  const child = spawn(process.execPath, [join(skill, "scripts", "serve.ts"), root], { env: { ...process.env, SWIPE_LEFT_GONE_MS: "600000" } });
+  t.after(() => child.kill());
+  let out = "";
+  const exited = new Promise<number | null>((ok) => child.on("exit", ok));
+  const url = await new Promise<string>((ok) => child.stdout.on("data", (d) => { out += d; const m = out.match(/http:\/\/\S+\//); if (m) ok(m[0]); }));
+  const poll = () => fetch(`${url}api/deck`).then((r) => r.json());
+  const bye = () => fetch(`${url}api/bye`, { method: "POST" });
+
+  // A bye followed by a poll (a reload) keeps the run going.
+  await fetch(`${url}api/decide`, { method: "POST", body: JSON.stringify({ id: "upload-retry-loop-1", status: "keep" }) });
+  await poll();
+  await bye();
+  await poll();
+  await new Promise((ok) => setTimeout(ok, 3000));
+  assert.doesNotMatch(out, /deck done/);
+
+  // A bye with nothing after it ends the run within seconds, long before the poll timeout.
+  const listening = run("listen.ts", [url]);
+  const since = Date.now();
+  await bye();
+  assert.match((await listening).out, /^done\. removed: none\. kept: upload-retry-loop-1\./);
+  assert.ok(Date.now() - since < 5000);
+  assert.equal(await exited, 0);
+});
+
 test("serve hands questions left from an earlier run to listen first", async (t) => {
   const root = repo(2, (c, i) => { if (i === 1) c.chat = [you("Still there?")]; });
   const child = spawn(process.execPath, [join(skill, "scripts", "serve.ts"), root]);
