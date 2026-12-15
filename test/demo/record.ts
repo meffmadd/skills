@@ -19,8 +19,8 @@ import { promisify } from "node:util";
 
 const PLAYWRIGHT = "playwright@1.65.1";
 const SIZE = 900; // the viewport and the video, in CSS pixels
-const GIF_WIDTH = 800;
-const FPS = 12;
+const GIF_WIDTH = 520;
+const FPS = 10;
 const QUALITY = 90; // below this, gifski leaves trails of flung cards on the light background
 
 const repoRoot = resolve(import.meta.dirname, "..", "..");
