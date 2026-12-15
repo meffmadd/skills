@@ -1,6 +1,6 @@
 ---
 name: simplification-review
-description: Rank simplifications in supported scope, concepts, file structure, and implementation. Use when assessing overengineered, over-cautious or over-robust code, fragmented modules, or what can be consolidated or removed.
+description: Rank simplifications in supported scope, concepts, file structure, and implementation. Use when assessing overengineered, over-cautious, over-robust or over-tested code, fragmented modules, or what can be consolidated or removed.
 ---
 
 # Simplification review
@@ -27,16 +27,17 @@ Produce evidence-backed simplification options. Review only unless implementatio
 
 1. **Scope.** State the core behaviour and guarantees to preserve from the request and relevant specifications. Treat simplicity claims and line budgets as hypotheses to investigate.
 
-2. **Trace.** Follow the actual workflow from inputs through execution to outputs. Inspect callers, configuration, and tests for each candidate. Hunt three **flavours** of slop:
-   - **Over-engineered:** unused interfaces, pass-throughs, duplicated state or work, lifecycle constraints, speculative extensibility, compatibility scaffolding, and tests pinning implementation details.
-   - **Over-cautious:** guards, validation, and defaults for inputs or states that callers, types, or earlier checks already rule out.
+2. **Trace.** Follow the actual workflow from inputs through execution to outputs. Inspect callers, configuration, and tests for each candidate. Hunt four **flavours** of slop:
+   - **Over-engineered:** unused interfaces, pass-throughs, overly general functions, small helpers used once, duplicated state or work, lifecycle constraints, speculative extensibility, and compatibility scaffolding.
+   - **Over-cautious:** guards, validation, and defaults for inputs or states that callers, types, or earlier checks already rule out, or whose failure already ends in an acceptable error downstream.
    - **Over-robust:** retries, fallbacks, recovery paths, and redundancy for failures that do not occur in practice or that another layer already handles.
+   - **Over-tested:** tests that repeat what another test already covers, pin implementation details, or check code too trivial to be worth the upkeep.
 
    Record what each mechanism currently enables or protects; qualify uncertain dynamic or external usage.
 
    Inspect the file tree alongside dependency and workflow traces. Look for responsibilities scattered across technical-layer directories, files repeatedly read or changed together, one-consumer helpers separated from their owner, redundant nesting, and re-export chains without a useful interface. Identify the cohesive module each proposed grouping would create.
 
-3. **Challenge.** Apply the deletion test to every candidate. Prefer changes that remove concepts and caller obligations while retaining leverage and locality. Classify each finding by one primary **kind**, in priority order:
+3. **Challenge.** Apply the deletion test to every candidate. Prefer changes that remove concepts and caller obligations while retaining leverage and locality, and that leave less code, net; a change that adds code needs to remove more than it adds in concepts or obligations. Classify each finding by one primary **kind**, in priority order:
    1. **Scope reduction:** remove optional features, configuration modes, compatibility paths, or guarantees.
    2. **Conceptual simplification:** replace competing terminology, concepts, or representations with one coherent model.
    3. **Structural simplification:** colocate related files, collapse unnecessary directory layers, or consolidate fragmented modules.
