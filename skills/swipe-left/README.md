@@ -16,7 +16,7 @@ swipe-left is an agent skill. It hunts four flavours of slop with the `simplific
 - **Over-robust:** retries and fallbacks for failures that don't occur.
 - **Over-tested:** tests that repeat each other or pin details.
 
-Each find becomes a card: the code as the photo, a plain-words bio, the lines it would save. A swipe only records your decision; your code changes only through an action you choose.
+Each finding becomes a card showing the code, why it's there, and how many lines you'd save. Swiping only records your decision and changes can only happen using the actions you define.
 
 ## Installing
 

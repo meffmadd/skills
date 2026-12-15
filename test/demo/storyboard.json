@@ -1,0 +1,67 @@
+{
+  "url": "http://127.0.0.1:{port}/",
+  "start": "node test/demo/demo.ts serve {port}",
+  "out": "docs/swipe-left-demo.gif",
+  "width": 520,
+  "fps": 10,
+  "quality": 90,
+  "viewport": [900, 900],
+  "steps": [
+    { "waitFor": "#stack .card:not(.behind)" },
+    { "waitFor": "#stack .hljs span" },
+
+    { "wait": 1500 },
+
+    { "click": "#stack .card:not(.behind) .photo" },
+    { "waitFor": "#lightbox:not([hidden])" },
+    { "wait": 1300 },
+    { "click": "#lb-close", "ms": 350 },
+    { "wait": 300 },
+
+    { "drag": "#stack .card:not(.behind)", "by": [320, 30] },
+    { "wait": 600 },
+
+    { "drag": "#stack .card:not(.behind)", "by": [20, -260], "ms": 380 },
+    { "waitFor": "#thread:not([hidden])" },
+    { "wait": 350 },
+    { "type": "What breaks if this goes?", "delay": 45 },
+    { "wait": 300 },
+    { "key": "Enter" },
+    { "wait": 800 },
+    { "click": "#close-history", "ms": 400 },
+    { "wait": 350 },
+
+    { "run": "node test/demo/demo.ts agent {port} 'question storage-factory: What breaks if this goes?' storage-factory 'Nothing: main.ts is its only caller and always asks for \"json\", and no test touches the factory. It would build the JsonFileStorage itself, with the same path.'" },
+    { "drag": "#stack .card:not(.behind)", "by": [-320, 30] },
+    { "waitFor": "#sheet:not([hidden])" },
+    { "wait": 600 },
+    { "click": "#sheet-actions button:has-text('Fix in worktree')" },
+
+    { "waitFor": "#wait.back" },
+    { "wait": 500 },
+    { "run": "node test/demo/demo.ts agent {port} 'action file-read-retry (Fix in worktree)' file-read-retry 'Done on branch swipe-left/file-read-retry: load reads the file once and readWithRetry is gone, 11 lines lighter. npm test passes.'" },
+
+    { "click": "#history-btn" },
+    { "waitFor": "#rows:has-text('Done on branch')" },
+    { "wait": 1100 },
+    { "click": "#rows .row:has-text('Factory of one')", "ms": 400 },
+    { "wait": 2300 },
+    { "click": "#close-history", "ms": 400 },
+    { "wait": 350 },
+
+    { "click": "#remove" },
+    { "waitFor": "#sheet:not([hidden])" },
+    { "wait": 300 },
+    { "click": "#sheet-skip", "ms": 300 },
+    { "wait": 450 },
+    { "click": "#keep", "ms": 400 },
+    { "wait": 550 },
+    { "click": "#remove", "ms": 400 },
+    { "waitFor": "#sheet:not([hidden])" },
+    { "wait": 300 },
+    { "click": "#sheet-skip", "ms": 300 },
+    { "waitFor": ".done h2:has-text(\"That's the deck\")" },
+    { "hover": ".end-buttons" },
+    { "wait": 2000 }
+  ]
+}
