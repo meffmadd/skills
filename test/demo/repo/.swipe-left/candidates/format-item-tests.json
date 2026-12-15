@@ -1,0 +1,25 @@
+{
+  "id": "format-item-tests",
+  "title": "Six tests for one line of code",
+  "flavour": "over-tested",
+  "kind": "implementation",
+  "impact": [
+    "behaviour-preserving"
+  ],
+  "rank": 5,
+  "file": "test/format.test.ts",
+  "line": 5,
+  "files": [
+    "test/format.test.ts"
+  ],
+  "excerpt": "test(\"formats one egg\", () => {\n  assert.equal(formatItem({ name: \"egg\", quantity: 1, expires: \"2026-01-05\" }), \"1 × egg (use by 2026-01-05)\");\n});\n\ntest(\"formats two eggs\", () => {\n  assert.equal(formatItem({ name: \"egg\", quantity: 2, expires: \"2026-01-05\" }), \"2 × egg (use by 2026-01-05)\");\n});\n\ntest(\"formats milk\", () => {\n  assert.equal(formatItem({ name: \"milk\", quantity: 1, expires: \"2026-01-05\" }), \"1 × milk (use by 2026-01-05)\");\n});\n\ntest(\"formats a name with a space\", () => {\n  assert.equal(formatItem({ name: \"oat milk\", quantity: 1, expires: \"2026-01-05\" }), \"1 × oat milk (use by 2026-01-05)\");\n});",
+  "bio": "formatItem is one template string: quantity, name, date. It has six tests, and each swaps a single value and checks that the same sentence comes back.\n\nIf the template broke, all six would fail together; if it changed on purpose, you'd edit all six. One test with an ordinary item says everything the other five do.",
+  "change": "Keep \"formats one egg\" and delete the other five formatItem tests.",
+  "saves": {
+    "code": 0,
+    "tests": 20
+  },
+  "reach": "file",
+  "status": "open",
+  "checked": "4e1d2a7"
+}

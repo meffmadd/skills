@@ -7,7 +7,7 @@
 /swipe-left                               # open the deck in your browser
 ```
 
-<!-- demo GIF -->
+![swipe-left demo](../../docs/swipe-left-demo.gif)
 
 swipe-left is an agent skill. It hunts four flavours of slop with the `simplification-review` skill:
 

@@ -1,0 +1,10 @@
+{
+  "name": "pantry",
+  "version": "0.3.0",
+  "description": "Keep track of what's in the kitchen and what to eat first",
+  "type": "module",
+  "bin": { "pantry": "src/main.ts" },
+  "scripts": {
+    "test": "node --test 'test/*.test.ts'"
+  }
+}

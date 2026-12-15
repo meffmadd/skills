@@ -1,0 +1,26 @@
+{
+  "id": "expiring-soon-guards",
+  "title": "The bouncer checking the chef's badge",
+  "flavour": "over-cautious",
+  "kind": "implementation",
+  "impact": [
+    "behaviour-preserving"
+  ],
+  "rank": 4,
+  "file": "src/pantry.ts",
+  "line": 15,
+  "files": [
+    "src/pantry.ts",
+    "test/pantry.test.ts"
+  ],
+  "excerpt": "export function expiringSoon(items: Item[], today: string, days: number): Item[] {\n  if (!Array.isArray(items)) throw new TypeError(\"items must be an array\");\n  if (items.length === 0) return [];\n  if (!Number.isFinite(days) || days < 0) throw new RangeError(\"days must be 0 or more\");\n  const limit = addDays(today, days);\n  return items\n    .filter((item) => item !== null && item !== undefined)\n    .filter((item) => typeof item.expires === \"string\")\n    .filter((item) => item.expires <= limit)\n    .sort((a, b) => a.expires.localeCompare(b.expires));\n}",
+  "bio": "Before expiringSoon looks at a single date, it checks that the list really is a list, that no item is missing and that every item has a date. Then it checks that days isn't negative.\n\nAll of that was settled at the door: every item went through parseItem when the file was loaded, and main.ts checks --days before calling. Five lines and two tests guard against things that can't get in.",
+  "change": "Remove the list, item and days checks from expiringSoon, and the two tests that feed it bad input.",
+  "saves": {
+    "code": 5,
+    "tests": 8
+  },
+  "reach": "file",
+  "status": "open",
+  "checked": "4e1d2a7"
+}

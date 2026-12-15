@@ -1,0 +1,47 @@
+{
+  "id": "log-levels",
+  "title": "The logger with five volume knobs",
+  "flavour": "over-engineered",
+  "kind": "concept",
+  "impact": [
+    "capability-removal"
+  ],
+  "file": "src/log.ts",
+  "line": 1,
+  "files": [
+    "src/log.ts",
+    "src/main.ts"
+  ],
+  "excerpt": "export type Level = \"debug\" | \"info\" | \"warn\" | \"error\" | \"silent\";\n\nconst order: Level[] = [\"debug\", \"info\", \"warn\", \"error\", \"silent\"];\nlet current: Level = \"info\";\n\nexport function setLevel(level: Level): void {\n  current = level;\n}",
+  "bio": "The logger has five levels, from debug to silent, and a ranking to compare them. The program logs at a few of them, and nothing ever picks silent.\n\nThe spare levels and the ranking could go, leaving one switch for the extra detail.",
+  "change": "Replace the levels with a verbose flag: info and error always print, debug only with --verbose.",
+  "saves": {
+    "code": 4,
+    "tests": 0
+  },
+  "reach": "package",
+  "status": "keep",
+  "checked": "4e1d2a7",
+  "chat": [
+    {
+      "from": "you",
+      "swipe": "ask",
+      "at": "2026-12-11T16:02:10Z"
+    },
+    {
+      "from": "you",
+      "text": "Does anything turn on debug?",
+      "at": "2026-12-11T16:02:10Z"
+    },
+    {
+      "from": "agent",
+      "text": "Yes: --verbose in main.ts sets the level to debug, and loading the file logs at debug. So three of the five levels are in use; only warn and silent are spare.",
+      "at": "2026-12-11T16:02:51Z"
+    },
+    {
+      "from": "you",
+      "swipe": "keep",
+      "at": "2026-12-11T16:03:30Z"
+    }
+  ]
+}

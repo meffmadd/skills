@@ -1,0 +1,26 @@
+{
+  "id": "case-sensitive-find",
+  "title": "The switch nobody flips",
+  "flavour": "over-engineered",
+  "kind": "scope",
+  "impact": [
+    "capability-removal"
+  ],
+  "rank": 1,
+  "file": "src/pantry.ts",
+  "line": 4,
+  "files": [
+    "src/pantry.ts",
+    "test/pantry.test.ts"
+  ],
+  "excerpt": "export type FindOptions = { caseSensitive?: boolean };\n\nexport async function find(storage: StorageProvider, query: string, options: FindOptions = {}): Promise<Item[]> {\n  const items = await storage.load();\n  const needle = options.caseSensitive ? query : query.toLowerCase();\n  return items.filter((item) => {\n    const name = options.caseSensitive ? item.name : item.name.toLowerCase();\n    return name.includes(needle);\n  });\n}",
+  "bio": "find can match names case by case, if you pass it caseSensitive. Nobody does: the command line has no flag for it, and main.ts always calls find with just the text.\n\nSo every search carries a choice that is never made, and a test keeps the unused branch alive. Without the option, find lowercases both sides and that's it.",
+  "change": "Drop FindOptions and the caseSensitive branches from find, and delete the test that passes caseSensitive.",
+  "saves": {
+    "code": 5,
+    "tests": 5
+  },
+  "reach": "package",
+  "status": "open",
+  "checked": "4e1d2a7"
+}

@@ -1,0 +1,25 @@
+{
+  "id": "file-read-retry",
+  "title": "Try, try again",
+  "flavour": "over-robust",
+  "kind": "implementation",
+  "impact": [
+    "guarantee-reduction"
+  ],
+  "rank": 3,
+  "file": "src/storage.ts",
+  "line": 42,
+  "files": [
+    "src/storage.ts"
+  ],
+  "excerpt": "async function readWithRetry(path: string, attempts = 3): Promise<string> {\n  for (let i = 1; ; i++) {\n    try {\n      return await readFile(path, \"utf8\");\n    } catch (err) {\n      if (i >= attempts) throw err;\n      await new Promise((r) => setTimeout(r, 100 * 2 ** i));\n    }\n  }\n}",
+  "bio": "When the pantry file can't be read, load waits and tries again, twice, a little longer each time. But the file sits on the same disk, and only this program writes it. If it's missing or unreadable now, it still will be in 600 milliseconds.\n\nSo the retries never rescue anything. They only make a failed read take longer to say so.",
+  "change": "Read the file once with readFile in load, and delete readWithRetry.",
+  "saves": {
+    "code": 11,
+    "tests": 0
+  },
+  "reach": "file",
+  "status": "open",
+  "checked": "4e1d2a7"
+}

@@ -1,0 +1,26 @@
+{
+  "id": "storage-factory",
+  "title": "Factory of one",
+  "flavour": "over-engineered",
+  "kind": "concept",
+  "impact": [
+    "behaviour-preserving"
+  ],
+  "rank": 2,
+  "file": "src/storage.ts",
+  "line": 28,
+  "files": [
+    "src/storage.ts",
+    "src/main.ts"
+  ],
+  "excerpt": "export type StorageKind = \"json\";\n\nexport class StorageFactory {\n  private static readonly makers: Record<StorageKind, (path: string) => StorageProvider> = {\n    json: (path) => new JsonFileStorage(path),\n  };\n\n  static create(kind: StorageKind, path: string): StorageProvider {\n    const make = StorageFactory.makers[kind];\n    if (!make) throw new Error(`unknown storage kind: ${kind}`);\n    return make(path);\n  }\n}",
+  "bio": "To get somewhere to keep the pantry, main.ts asks a factory for storage of kind \"json\". The factory looks the kind up in a table, checks it found one, and builds a JsonFileStorage.\n\nThere is one kind and one caller, and it always asks for the same thing. The table, the kind and the error for an unknown kind can all go: main.ts can build the storage itself.",
+  "change": "Delete StorageKind and StorageFactory, and have main.ts call new JsonFileStorage(path) directly.",
+  "saves": {
+    "code": 14,
+    "tests": 0
+  },
+  "reach": "package",
+  "status": "open",
+  "checked": "4e1d2a7"
+}

@@ -1,0 +1,31 @@
+{
+  "id": "config-cache",
+  "title": "A cache for a question asked once",
+  "flavour": "over-engineered",
+  "kind": "implementation",
+  "impact": [
+    "behaviour-preserving"
+  ],
+  "file": "src/config.ts",
+  "line": 6,
+  "files": [
+    "src/config.ts"
+  ],
+  "excerpt": "const cache = new Map<string, Config>();\n\nexport function loadConfig(env = process.env): Config {\n  const key = env.PANTRY_FILE ?? \"\";\n  const hit = cache.get(key);\n  if (hit) return hit;\n  const config = { pantryFile: env.PANTRY_FILE ?? join(homedir(), \".pantry.json\") };\n  cache.set(key, config);\n  return config;\n}",
+  "bio": "loadConfig keeps a little cache of its answers, keyed by the PANTRY_FILE variable. But main.ts calls it exactly once per run, and the answer is one path built from the environment.\n\nThe cache is never hit. Without it, loadConfig is a single line.",
+  "change": "Delete the cache map and its lookups from loadConfig.",
+  "saves": {
+    "code": 5,
+    "tests": 0
+  },
+  "reach": "function",
+  "status": "remove",
+  "checked": "4e1d2a7",
+  "chat": [
+    {
+      "from": "you",
+      "swipe": "remove",
+      "at": "2026-12-12T09:41:05Z"
+    }
+  ]
+}
