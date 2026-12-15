@@ -89,6 +89,9 @@
   .quick[hidden] { display: none; }
   .quick button { border: 1.5px solid var(--nope); color: var(--nope); background: var(--card); border-radius: 999px; padding: 5px 12px; font-size: 13px; font-weight: 700; cursor: pointer; }
   .quick button:hover { background: #fff1f4; }
+  .quick button.nope { background: var(--nope); color: #fff; }
+  .quick button.keep { border-color: var(--keep); background: var(--keep); color: #fff; }
+  .quick button.nope:hover, .quick button.keep:hover { filter: brightness(0.95); }
   .quick + .composer { border-top: 0; }
   .composer { display: flex; gap: 8px; align-items: flex-end; padding: 10px 12px 14px; border-top: 1px solid var(--line); }
   .composer textarea { flex: 1; resize: none; max-height: 140px; min-height: 42px; border: 1.5px solid var(--line); border-radius: 21px; padding: 9px 14px; font: inherit; font-size: 15px; color: var(--ink); outline: none; }
@@ -101,12 +104,12 @@
   .main { flex: 1; min-width: 0; height: 100%; display: flex; flex-direction: column; align-items: center; padding: 14px 16px 18px; }
   header { width: 100%; max-width: 560px; display: flex; align-items: center; margin-bottom: 14px; gap: 8px; }
   header .tray { margin-left: auto; }
-  .logo { display: flex; align-items: center; gap: 8px; font-weight: 800; font-size: 24px; letter-spacing: -0.03em; }
+  .logo { flex: none; white-space: nowrap; display: flex; align-items: center; gap: 8px; font-weight: 800; font-size: 24px; letter-spacing: -0.03em; }
   .logo span { background: linear-gradient(90deg, var(--brand-a), var(--brand-b)); -webkit-background-clip: text; background-clip: text; color: transparent; }
-  .tray { display: flex; gap: 8px; align-items: center; }
-  .count { background: var(--card); border-radius: 999px; padding: 4px 12px; font-size: 13px; font-weight: 600; color: var(--muted); box-shadow: 0 2px 8px rgb(17 24 39 / 0.08); }
+  .tray { display: flex; gap: 8px; align-items: center; min-width: 0; }
+  .count { flex: none; white-space: nowrap; background: var(--card); border-radius: 999px; padding: 4px 12px; font-size: 13px; font-weight: 600; color: var(--muted); box-shadow: 0 2px 8px rgb(17 24 39 / 0.08); }
   .count:empty { display: none; }
-  .wait { background: var(--ask); color: #fff; border-radius: 999px; padding: 4px 12px; font-size: 13px; font-weight: 700; box-shadow: 0 2px 8px rgb(45 156 255 / 0.35); border: 0; cursor: pointer; }
+  .wait { min-width: 0; max-width: 280px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; background: var(--ask); color: #fff; border-radius: 999px; padding: 4px 12px; font-size: 13px; font-weight: 700; box-shadow: 0 2px 8px rgb(45 156 255 / 0.35); border: 0; cursor: pointer; }
   .wait[hidden] { display: none; }
   .wait.back { background: var(--keep); box-shadow: 0 2px 8px rgb(32 201 122 / 0.4); animation: pulse 0.9s ease 3; }
   @keyframes pulse { 50% { transform: scale(1.12); } }
@@ -162,7 +165,7 @@
   .stamp.ask { top: auto; bottom: 40%; left: 50%; color: var(--ask); transform: translateX(-50%) rotate(-6deg); }
 
   nav { display: flex; gap: 22px; margin-top: 18px; align-items: center; }
-  nav[hidden] { display: none; }
+  nav[hidden], nav button[hidden] { display: none; }
   nav button { display: grid; place-items: center; border: 0; background: var(--card); border-radius: 50%; cursor: pointer; width: 68px; height: 68px; box-shadow: 0 6px 18px rgb(17 24 39 / 0.13); transition: transform 0.15s ease; }
   nav button:hover:not(:disabled) { transform: scale(1.08); }
   nav button:active:not(:disabled) { transform: scale(0.95); }
@@ -211,6 +214,8 @@
   .end-buttons button.primary { color: #fff; background: linear-gradient(90deg, var(--brand-a), var(--brand-b)); }
   .error h2 { background: none; color: var(--nope); }
   .scrim { display: none; }
+  .toast { position: fixed; left: 50%; bottom: 24px; transform: translateX(-50%); z-index: 40; max-width: min(92vw, 480px); background: var(--ink); color: #fff; border-radius: 14px; padding: 10px 16px; font-size: 14px; box-shadow: var(--shadow); }
+  .toast[hidden] { display: none; }
 
   @media (max-width: 520px) { .overlay h2 { font-size: 23px; } .code { font-size: 12.5px; } nav button { width: 58px; height: 58px; } }
   @media (prefers-reduced-motion: reduce) { .card, nav button, aside { transition: none; } }
@@ -258,6 +263,8 @@
   </nav>
   <div class="hint" id="hint">← remove · → keep · ↑ ask · Backspace undo · tap the code to see it all</div>
 </div>
+
+<div class="toast" id="toast" role="status" hidden></div>
 
 <div class="sheet" id="sheet" hidden>
   <div class="sheet-box"><h3 id="sheet-title"></h3><p>Anything the agent should do about it?</p><div id="sheet-actions"></div><button class="plain" id="sheet-skip">Just remove <kbd>Esc</kbd></button><p class="custom">Ask your agent to add or change actions.</p></div>
@@ -448,7 +455,7 @@
     if (back.length) {
       wait.hidden = false;
       wait.classList.add("back");
-      wait.textContent = `💬 Answer's back: ${back.map((b) => b.title).join(", ")}`;
+      wait.textContent = wait.title = `💬 Answer's back: ${back.map((b) => b.title).join(", ")}`;
       wait.dataset.id = back[0].id;
       clearTimeout(flashTimer);
       flashTimer = setTimeout(() => { flashTimer = null; showWait([]); }, 6000);
@@ -457,7 +464,7 @@
     if (flashTimer) return;
     wait.classList.remove("back");
     wait.hidden = waitingFor.length === 0;
-    wait.textContent = `💬 ${waitingFor.length} waiting for an answer`;
+    wait.textContent = wait.title = `💬 ${waitingFor.length} waiting for an answer`;
     wait.dataset.id = waitingFor[0]?.id || "";
   }
   wait.addEventListener("click", () => wait.dataset.id && openThread(wait.dataset.id));
@@ -465,9 +472,12 @@
   function render() {
     stack.replaceChildren();
     $("count").textContent = cards.length ? `${history.length + 1} of ${history.length + cards.length}` : "";
-    buttons.undo.disabled = busy || history.length === 0 || cards.length === 0;
+    buttons.undo.disabled = busy || finished || history.length === 0;
     buttons.keep.disabled = buttons.remove.disabled = buttons.ask.disabled = busy || cards.length === 0;
-    $("nav").hidden = $("hint").hidden = cards.length === 0;
+    // With the deck empty, only undo stays, while there is a step to undo.
+    buttons.keep.hidden = buttons.remove.hidden = buttons.ask.hidden = cards.length === 0;
+    $("nav").hidden = cards.length === 0 && buttons.undo.disabled;
+    $("hint").hidden = cards.length === 0;
     if (cards.length === 0) return waitingFor.length ? renderWaiting() : dealing ? renderDealing() : renderDone();
     if (cards[1]) {
       const behind = renderCard(cards[1]);
@@ -496,7 +506,8 @@
 
   function renderDone() {
     const box = el("div", "done");
-    const names = (s) => history.filter((h) => h.status === s).map((h) => h.card.title).join(", ") || "none";
+    const decided = all.filter((c) => history.some((h) => h.card.id === c.id));
+    const names = (s) => decided.filter((c) => c.status === s).map((c) => c.title).join(", ") || "none";
     box.append(el("h2", "", finished ? "See you next time" : history.length ? "That's the deck" : "No cards right now"));
     if (history.length) {
       const removed = el("p"); removed.append(el("b", "", "Removed: "), document.createTextNode(names("remove")));
@@ -574,21 +585,48 @@
     setTimeout(() => { busy = false; render(); }, 220);
   }
 
+  // Takes back the last step; one the server refuses is dropped, so the next undo reaches the step before it.
   async function undo() {
-    if (busy || history.length === 0 || cards.length === 0) return;
+    if (busy || finished || history.length === 0) return;
     busy = true;
-    const last = history[history.length - 1];
+    const last = history.pop();
     try {
-      const data = await post("/api/decide", { id: last.card.id, status: "undo" });
-      history.pop();
-      merge(data, last.card.id);
+      merge(await post("/api/decide", { id: last.card.id, status: "undo" }), last.card.id);
     } catch (e) {
-      busy = false;
-      return showError(e.message);
+      toast(`Can't undo “${last.card.title}”: ${e.message}.`);
     }
     busy = false;
     render();
     renderHistory();
+  }
+
+  // Keep or remove from a card's thread; the top card of the deck is swiped as usual.
+  async function decideFrom(id, status) {
+    if (busy || finished) return;
+    if (cards[0]?.id === id) return decide(status);
+    const card = all.find((c) => c.id === id);
+    if (!card) return;
+    busy = true;
+    const action = status === "remove" && actions.length ? await chooseAction(card) : null;
+    try {
+      const data = await post("/api/decide", { id, status, ...(action ? { action } : {}) });
+      history.push({ card, status });
+      merge(data);
+    } catch (e) {
+      toast(e.message);
+    }
+    busy = false;
+    render();
+    renderHistory();
+  }
+
+  let toastTimer = null;
+  function toast(msg) {
+    const t = $("toast");
+    t.textContent = msg;
+    t.hidden = false;
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(() => (t.hidden = true), 5000);
   }
 
   function snapBack() {
@@ -770,15 +808,28 @@
     box.dataset.id = c.id;
     const quick = $("quick");
     quick.replaceChildren();
-    quick.hidden = finished || c.status !== "remove" || !actions.length;
-    for (const label of actions) {
-      const b = el("button", "", label);
-      b.addEventListener("click", () => act(c.id, label));
+    quick.hidden = finished;
+    const choice = (cls, label, status) => {
+      const b = el("button", cls, label);
+      b.addEventListener("click", () => decideFrom(c.id, status));
       quick.append(b);
+    };
+    if (c.status === "open") {
+      choice("nope", "✕ Remove", "remove");
+      choice("keep", "♥ Keep", "keep");
+    } else if (c.status === "keep") choice("nope", "✕ Remove instead", "remove");
+    else {
+      choice("keep", "♥ Keep instead", "keep");
+      for (const label of actions) {
+        const b = el("button", "", label);
+        b.addEventListener("click", () => act(c.id, label));
+        quick.append(b);
+      }
     }
     const inDeck = cards.some((x) => x.id === c.id);
     $("composer-hint").textContent = finished ? "The run is over; ask again in the next one."
-      : inDeck ? "Asking puts the card aside until the agent answers." : "";
+      : inDeck ? "Asking puts the card aside until the agent answers."
+      : isWaiting(c) && c.status === "open" ? "You can keep or remove it now, or wait for the answer." : "";
   }
 
   function openThread(id) {

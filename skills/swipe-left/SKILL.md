@@ -6,7 +6,7 @@ disable-model-invocation: true
 
 # Swipe left
 
-The repository keeps a ranked list of **candidates** (pieces of slop: over-engineered, over-cautious, over-robust or over-tested code) in `.swipe-left/candidates/`, one `<id>.json` per candidate. The **deck** is the open candidates ranked 1 to 5. The human swipes each card in a browser: left removes, right keeps, up asks a question. A swipe is a record only: it sets the candidate's `status` and goes into its `chat`, and removals wait for a later request. The page's history shows every swiped card and every chat; the human asks questions there, about any card. A candidate whose last message is the human's is **waiting**: it stays out of the deck until you answer.
+The repository keeps a ranked list of **candidates** (pieces of slop: over-engineered, over-cautious, over-robust or over-tested code) in `.swipe-left/candidates/`, one `<id>.json` per candidate. The **deck** is the open candidates ranked 1 to 5. The human swipes each card in a browser: left removes, right keeps, up asks a question. A swipe is a record only: it sets the candidate's `status` and goes into its `chat`, and removals wait for a later request. The page's history shows every swiped card and every chat; there the human asks about any card, and keeps or removes it, or changes their mind, also while it waits for your answer. A candidate whose last message is the human's is **waiting**: it stays out of the deck until you answer.
 
 Paths below are relative to this skill's directory. Run the scripts with Node â‰¥ 23.6 from the repository root.
 
@@ -20,8 +20,8 @@ Paths below are relative to this skill's directory. Run the scripts with Node â‰
 1. Run `node scripts/lint.ts`. When it reports findings, run [Refresh](#refresh) first. An empty deck is fine: the page offers to deal more.
 2. Start `node scripts/serve.ts` in the background and open the URL it prints in the human's browser (`open` on macOS, `xdg-open` on Linux).
 3. **Listen.** Run `node scripts/listen.ts <url>` in the foreground. It waits up to four minutes for the human, prints one line, and exits:
-   - `question <id>: <text>`: read the card and the code it points at, then answer with `node scripts/answer.ts <id> "<answer>"`. The page shows the answer and puts the card back at the end of the deck while the human keeps swiping. When the answer shows the card was wrong, also correct the card, or delete it when it no longer holds. Listen again.
-   - `action <id> (<label>): <prompt>`: the human removed the card and chose one of the settings' actions. Do what the prompt says for that card, then report the outcome in a sentence or two with `node scripts/answer.ts <id> "<report>"`. Listen again.
+   - `question <id>: <text>`: read the card and the code it points at, then answer with `node scripts/answer.ts <id> "<answer>"`. The page shows the answer and puts the card back at the end of the deck while the human keeps swiping, unless the human kept or removed it meanwhile; answer it all the same. When the answer shows the card was wrong, also correct the card, or delete it when it no longer holds. Listen again.
+   - `action <id> (<label>): <prompt>`: the human removed the card, by a swipe or from its thread, and chose one of the settings' actions. Do what the prompt says for that card, then report the outcome in a sentence or two with `node scripts/answer.ts <id> "<report>"`. Listen again.
    - `more`: the human finished the deck and wants another. Run [Refresh](#refresh) with this run's focus; the page shows the new cards by itself. Listen again.
    - `quiet`: listen again.
    - `done ...` or `gone`: the run is over; go to step 4.

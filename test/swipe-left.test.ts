@@ -185,7 +185,7 @@ test("serve records swipes and chats, hands questions to listen, takes answers b
   assert.deepEqual([card(id(1)).status, card(id(1)).rank, shape(card(id(1)))], ["remove", undefined, ["remove"]]);
   assert.equal((await decide({ id: id(1), status: "undo" })).cards.length, 3);
   assert.deepEqual([card(id(1)).rank, card(id(1)).chat], [1, undefined]);
-  assert.match((await decide({ id: "../../etc", status: "keep" })).error, /not a card/);
+  assert.match((await decide({ id: "../../etc", status: "keep" })).error, /no such card/);
   assert.match((await ask(id(1), "  ")).error, /message needs/);
   assert.match((await ask("../../etc", "Hi")).error, /no such card/);
 
@@ -257,6 +257,64 @@ test("serve hands a left swipe's action to listen, and the deck waits for the re
   await post("finish", {});
   assert.match((await listening).out, /^done\. removed: upload-retry-loop-1, upload-retry-loop-2\. kept: none\./);
   assert.equal(await exited, 0);
+});
+
+test("serve takes keep and remove for any card, also while it waits, and undo never erases what the agent saw", async (t) => {
+  // Cards 1 and 2 are the deck; card 3 is open beyond it.
+  const root = repo(3, (c, i) => { if (i === 2) c.rank = 7; });
+  writeFileSync(settingsPath(root), settingsExample);
+  const child = spawn(process.execPath, [join(skill, "scripts", "serve.ts"), root], { env: { ...process.env, SWIPE_LEFT_DONE_GRACE_MS: "3000" } });
+  t.after(() => child.kill());
+  let out = "";
+  const exited = new Promise<number | null>((ok) => child.on("exit", ok));
+  const url = await new Promise<string>((ok) => child.stdout.on("data", (d) => { out += d; const m = out.match(/http:\/\/\S+\//); if (m) ok(m[0]); }));
+  const post = (path: string, body: object) => fetch(`${url}api/${path}`, { method: "POST", body: JSON.stringify(body) }).then((r) => r.json());
+  const state = () => fetch(`${url}api/deck`).then((r) => r.json());
+  const card = (id: string): Candidate => JSON.parse(readFileSync(candidatePath(root, id), "utf8"));
+  const shape = (c: Candidate) => (c.chat ?? []).map((m) => m.swipe ?? (m.action ? `action: ${m.action}` : `${m.from}: ${m.text}`));
+  const id = (n: number) => `upload-retry-loop-${n}`;
+  const ids = (list: { id: string }[]) => list.map((c) => c.id);
+
+  // A card kept while it waits stays decided: the answer still goes in, and the card never returns to the deck.
+  await post("message", { id: id(1), text: "Why?", ask: true });
+  assert.match((await run("listen.ts", [url])).out, /^question upload-retry-loop-1: Why\?/);
+  let s = await post("decide", { id: id(1), status: "keep" });
+  assert.deepEqual([card(id(1)).status, card(id(1)).rank, ids(s.cards), ids(s.waiting)], ["keep", undefined, [id(2)], [id(1)]]);
+
+  // Keep, then remove with an action from the thread: listen hears the action.
+  await post("decide", { id: id(1), status: "remove", action: "Fix in worktree" });
+  assert.deepEqual(shape(card(id(1))), ["ask", "you: Why?", "keep", "remove", "action: Fix in worktree"]);
+  assert.match((await run("listen.ts", [url])).out, /^action upload-retry-loop-1 \(Fix in worktree\)/);
+  assert.match((await post("decide", { id: id(1), status: "remove" })).error, /already removed/);
+
+  // A card beyond the deck can be decided too.
+  assert.equal((await post("decide", { id: id(3), status: "keep" })).error, undefined);
+
+  // Ask, answer, keep, undo, undo: the keep is undone, the ask is refused since the agent answered it, and nothing is stuck.
+  await post("message", { id: id(2), text: "What breaks?", ask: true });
+  assert.match((await run("listen.ts", [url])).out, /^question upload-retry-loop-2/);
+  assert.match((await run("answer.ts", [id(2), "Nothing."], root)).out, /answered/);
+  await post("decide", { id: id(2), status: "keep" });
+  s = await post("decide", { id: id(2), status: "undo" });
+  assert.deepEqual([card(id(2)).status, ids(s.cards)], ["open", [id(2)]]);
+  assert.match((await post("decide", { id: id(2), status: "undo" })).error, /changed since/);
+  assert.deepEqual(shape(card(id(2))), ["ask", "you: What breaks?", "agent: Nothing."]);
+  assert.match((await post("decide", { id: id(2), status: "undo" })).error, /nothing to undo/);
+  // Undo of a step whose action the agent already collected is refused too.
+  assert.match((await post("decide", { id: id(1), status: "undo" })).error, /already has the action/);
+  assert.equal(card(id(1)).status, "remove");
+
+  // With the deck swiped, the run still waits for the report on card 1's action.
+  await post("decide", { id: id(2), status: "remove" });
+  s = await state();
+  assert.deepEqual([s.cards, ids(s.waiting)], [[], [id(1)]]);
+  assert.equal((await post("finish", {})).finished, false);
+  const listening = run("listen.ts", [url]);
+  assert.match((await run("answer.ts", [id(1), "Fixed", "on", "a", "branch."], root)).out, /answered/);
+  await post("finish", {});
+  assert.match((await listening).out, /^done\. removed: upload-retry-loop-1, upload-retry-loop-2\. kept: upload-retry-loop-3\./);
+  assert.equal(await exited, 0);
+  assert.deepEqual(lint(root).findings, []);
 });
 
 test("an ended deck waits for the human: more goes to listen, and a closed page ends the run", async (t) => {

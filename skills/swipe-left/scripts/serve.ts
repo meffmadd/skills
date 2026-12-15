@@ -32,8 +32,12 @@ type Event =
   | { type: "done"; removed: string[]; kept: string[] }
   | { type: "quiet" };
 
-// Each card swiped in this run: what was chosen, and the file as it was before, for undo.
-const decided = new Map<string, { status: string; before: string }>();
+// This run's undoable steps per card (swipes, thread decisions, asks), oldest first: the file before and
+// after the step, and the question or action it handed the agent. Undo takes back the last step on a card.
+type Step = { before: string; after: string; event?: Event };
+const steps = new Map<string, Step[]>();
+// Each card's status before this run first decided it, so `done` lists only what this run changed.
+const startStatus = new Map<string, string>();
 // Events no listener has collected yet, and the listeners waiting for one.
 const events: Event[] = [];
 const listeners: { res: ServerResponse; timer: ReturnType<typeof setTimeout> }[] = [];
@@ -103,7 +107,8 @@ function finishIfDone(s: ReturnType<typeof state>, force = false) {
   if (finished || s.cards.length > 0 || s.waiting.length > 0) return;
   if (!force && (lastSeen === 0 || dealing || Date.now() - lastSeen < GONE_MS)) return;
   finished = true;
-  const list = (status: string) => [...decided].filter(([, v]) => v.status === status).map(([k]) => k);
+  const changed = s.candidates.filter((c) => startStatus.has(c.id) && startStatus.get(c.id) !== c.status);
+  const list = (status: string) => changed.filter((c) => c.status === status).map((c) => c.id);
   const removed = list("remove");
   const kept = list("keep");
   console.log(`deck done. removed: ${removed.join(", ") || "none"}. kept: ${kept.join(", ") || "none"}.`);
@@ -122,15 +127,37 @@ async function body(req: IncomingMessage): Promise<Record<string, unknown> | und
   }
 }
 
-/** Writes a card, or puts back what was there and returns the lint's findings when it would break the card. */
-function write(id: string, c: Candidate, before: string): string[] {
-  writeFileSync(candidatePath(root, id), `${JSON.stringify(c, null, 2)}\n`);
-  const own = lint(root).findings.filter((f) => f.startsWith(`${id}.json:`));
-  if (own.length) writeFileSync(candidatePath(root, id), before);
-  return own;
+/** Writes a card and returns what it wrote, or puts back what was there and returns the lint's findings when it would break the card. */
+function write(id: string, c: Candidate, before: string): { text: string; findings: string[] } {
+  const text = `${JSON.stringify(c, null, 2)}\n`;
+  writeFileSync(candidatePath(root, id), text);
+  const findings = lint(root).findings.filter((f) => f.startsWith(`${id}.json:`));
+  if (findings.length) writeFileSync(candidatePath(root, id), before);
+  return { text, findings };
 }
 
-/** A swipe on a card of the deck (keep, or remove with an optional action), or undo of the last swipe or ask on a card. */
+/** Records an undoable step on a card. */
+function record(id: string, step: Step) {
+  steps.set(id, [...(steps.get(id) ?? []), step]);
+}
+
+/**
+ * Takes back the last step on a card. It is refused, and dropped so the step before it can be undone,
+ * when the card changed since (an answer, a message, an action or an edit), or when the agent already
+ * collected the step's question or action: undo never erases what the agent has seen or written.
+ */
+function undo(id: string): string | undefined {
+  const step = steps.get(id)?.pop();
+  if (!step) return "nothing to undo on this card";
+  if (readFileSync(candidatePath(root, id), "utf8") !== step.after) return "the card changed since (an answer, a message or an action), so undo can't take it back";
+  const queued = step.event ? events.indexOf(step.event) : -1;
+  if (step.event && queued < 0) return `the agent already has the ${step.event.type}, so undo can't take it back`;
+  if (queued >= 0) events.splice(queued, 1);
+  writeFileSync(candidatePath(root, id), step.before);
+  console.log(`undo ${id}`);
+}
+
+/** Keep or remove (with an optional action) for any card, from the deck or its thread, or undo of the last step on a card. */
 async function decide(req: IncomingMessage, res: ServerResponse) {
   const b = await body(req);
   if (!b) return send(res, 400, { error: "body must be JSON" });
@@ -138,32 +165,27 @@ async function decide(req: IncomingMessage, res: ServerResponse) {
   if (!["keep", "remove", "undo"].includes(status as string)) return send(res, 400, { error: "status must be keep, remove or undo" });
   const action = b.action === undefined ? undefined : settings(root).actions.find((a) => a.label === b.action);
   if (b.action !== undefined && (status !== "remove" || !action)) return send(res, 400, { error: "an action goes with remove, and must be one of .swipe-left/settings.json" });
-  const undo = status === "undo";
-  if (typeof id !== "string" || !(undo ? decided.has(id) : state().cards.some((c) => c.id === id)))
-    return send(res, 404, { error: "not a card of this deck" });
+  const c = state().candidates.find((x) => x.id === id);
+  if (!c || typeof id !== "string") return send(res, 404, { error: "no such card" });
 
-  if (undo) {
-    writeFileSync(candidatePath(root, id), (decided.get(id) as { before: string }).before);
-    decided.delete(id);
-    // A question not yet collected is withdrawn with the undo.
-    for (let i = events.length - 1; i >= 0; i--) {
-      const e = events[i];
-      if ((e.type === "question" || e.type === "action") && e.id === id) events.splice(i, 1);
-    }
-    console.log(`undo ${id}`);
-  } else {
-    const before = readFileSync(candidatePath(root, id), "utf8");
-    const c = JSON.parse(before) as Candidate;
-    c.status = status as string;
-    delete c.rank;
-    const at = now();
-    c.chat = [...(c.chat ?? []), { from: "you", swipe: c.status, at }, ...(action ? [{ from: "you" as const, action: action.label, at }] : [])];
-    const findings = write(id, c, before);
-    if (findings.length) return send(res, 500, { error: findings.join("\n") });
-    decided.set(id, { status: c.status, before });
-    console.log(`${c.status} ${id}${action ? `: ${action.label}` : ""}`);
-    if (action) emit({ type: "action", id, title: c.title, label: action.label, prompt: action.prompt });
+  if (status === "undo") {
+    const refused = undo(id);
+    if (refused) return send(res, 409, { error: refused });
+    return send(res, 200, state());
   }
+  if (c.status === status) return send(res, 409, { error: `the card is already ${status === "keep" ? "kept" : "removed"}` });
+  const before = readFileSync(candidatePath(root, id), "utf8");
+  if (!startStatus.has(id)) startStatus.set(id, c.status);
+  c.status = status as string;
+  delete c.rank;
+  const at = now();
+  c.chat = [...(c.chat ?? []), { from: "you", swipe: c.status, at }, ...(action ? [{ from: "you" as const, action: action.label, at }] : [])];
+  const { text, findings } = write(id, c, before);
+  if (findings.length) return send(res, 500, { error: findings.join("\n") });
+  const event: Event | undefined = action && { type: "action", id, title: c.title, label: action.label, prompt: action.prompt };
+  record(id, { before, after: text, event });
+  console.log(`${c.status} ${id}${action ? `: ${action.label}` : ""}`);
+  if (event) emit(event);
   send(res, 200, state());
 }
 
@@ -181,11 +203,12 @@ async function message(req: IncomingMessage, res: ServerResponse) {
   const before = readFileSync(candidatePath(root, id), "utf8");
   const at = now();
   c.chat = [...(c.chat ?? []), ...(ask ? [{ from: "you" as const, swipe: "ask", at }] : []), { from: "you" as const, text, at }];
-  const findings = write(id, c, before);
+  const { text: after, findings } = write(id, c, before);
   if (findings.length) return send(res, 500, { error: findings.join("\n") });
-  if (ask) decided.set(id, { status: "ask", before });
+  const event: Event = { type: "question", id, title: c.title, question: text };
+  if (ask) record(id, { before, after, event });
   console.log(`ask ${id}: ${text}`);
-  emit({ type: "question", id, title: c.title, question: text });
+  emit(event);
   send(res, 200, state());
 }
 
@@ -202,7 +225,7 @@ async function act(req: IncomingMessage, res: ServerResponse) {
 
   const before = readFileSync(candidatePath(root, id), "utf8");
   c.chat = [...(c.chat ?? []), { from: "you" as const, action: action.label, at: now() }];
-  const findings = write(id, c, before);
+  const { findings } = write(id, c, before);
   if (findings.length) return send(res, 500, { error: findings.join("\n") });
   console.log(`action ${id}: ${action.label}`);
   emit({ type: "action", id, title: c.title, label: action.label, prompt: action.prompt });
