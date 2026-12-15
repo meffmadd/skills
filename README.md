@@ -47,14 +47,14 @@ The skill traces workflows, applies a deletion test, and ranks supported simplif
 
 ### swipe-left
 
-User-invoked only, and needs Node ≥ 23.6 and the `simplification-review` skill:
+User-invoked only:
 
 ```text
-/skill:swipe-left refresh   # re-check the list in .swipe-left/, hunt for more, rank, pick the top five
-/skill:swipe-left           # open the deck in your browser: ← remove, → keep, ↑ ask, Backspace undo
+/skill:swipe-left only the changes since main   # find slop there, rank it, deal five cards
+/skill:swipe-left                               # open the deck in your browser
 ```
 
-`refresh` keeps a ranked list of candidates in `.swipe-left/candidates/`, one JSON file each, found with `simplification-review`. It drops the ones that no longer match the code and brings a kept one back when its files change. The deck is the top five. Each card shows the code as its photo (tap it to see all of it), how many lines would go, how far the change reaches (one function up to several packages), and a plain-words bio of why it is more than the code needs. A swipe only records `keep` or `remove` in the candidate's file; ask your agent to act on the removals when you want them done. Swiping up asks a question: the agent hears it right away (it waits on the server with `scripts/listen.ts`), answers it while you keep swiping, and the card comes back at the end of the deck with the answer. A history panel, like Tinder's matches and messages, lists every card you swiped and every chat, kept in the card files across runs; you can ask about any card there. A left swipe also offers actions from `.swipe-left/settings.json`: by default "Fix in worktree" and "Find more like it", and whatever you ask your agent to add, such as "Create a GitHub issue". The agent carries the chosen one out and reports back in the card's chat. The first refresh creates `.swipe-left/` with these settings and a README that explains the folder. `scripts/lint.ts` checks the directory, and both commands run it.
+Details in [skills/swipe-left/README.md](skills/swipe-left/README.md).
 
 ### visual-plan
 

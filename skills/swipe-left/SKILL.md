@@ -1,6 +1,6 @@
 ---
 name: swipe-left
-description: Swipe through a deck of the codebase's slop, keeping or removing each piece; `refresh` rebuilds the deck.
+description: Swipe through a deck of the codebase's slop, keeping or removing each piece; any argument rebuilds the deck, focused by it.
 disable-model-invocation: true
 ---
 
@@ -12,8 +12,8 @@ Paths below are relative to this skill's directory. Run the scripts with Node â‰
 
 ## Branches
 
-- `/swipe-left refresh`: run [Refresh](#refresh).
 - `/swipe-left`: run [Swipe](#swipe).
+- `/swipe-left <focus>`: run [Refresh](#refresh). The text says where to look and what to look for (a directory, the changes since a branch, a flavour); `refresh` alone means the whole repository.
 
 ## Swipe
 
@@ -38,7 +38,7 @@ Paths below are relative to this skill's directory. Run the scripts with Node â‰
 
    Set `checked` to `git rev-parse --short HEAD` on every candidate you re-checked.
    **Done:** every open candidate describes the code at `HEAD`.
-3. **Hunt.** Run the `simplification-review` skill's process over the repository, and write each supported finding as a new open candidate rather than into a report. Skip what an existing candidate already covers, whatever its status. Keep hunting until 10 candidates are open or the review finds nothing more it can back with evidence.
+3. **Hunt.** Run the `simplification-review` skill's process over the part of the repository the focus names, and write each supported finding as a new open candidate rather than into a report. Skip what an existing candidate already covers, whatever its status. Keep hunting until 10 candidates are open or the review finds nothing more it can back with evidence.
 4. **Rank.** Renumber all open candidates `1..n` in the order the review ranks findings: by kind (scope, concept, structure, implementation), then by how much disappears with them. The first five are the deck.
 5. **Lint** again until it prints `ok`. Report the deck's five titles.
 

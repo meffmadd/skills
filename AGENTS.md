@@ -4,7 +4,7 @@ An agent skill collection. Human-facing install and usage docs live in `README.m
 
 ## What ships
 
-Distributable skills live in `skills/<name>/`, each with a `SKILL.md`. Keep each directory to what an installing agent needs; tests and dev tooling live outside it, in `test/`.
+Distributable skills live in `skills/<name>/`, each with a `SKILL.md`. Keep each directory to what an installing agent needs, plus at most a `README.md` for humans; tests and dev tooling live outside it, in `test/`.
 
 `skills/simplification-review/` is instructions-only. `skills/swipe-left/` ships its scripts as plain Node, its UI as one HTML file and the files `init.ts` copies into a repository in `init/`, with no dependencies or build; its tests are in `test/swipe-left.test.ts`. `skills/visual-plan/` ships its validated example next to `SKILL.md`; the skill points at it.
 

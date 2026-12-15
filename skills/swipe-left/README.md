@@ -1,0 +1,32 @@
+# swipe-left
+
+**Swipe left on your agent's sloppy code.**
+
+```text
+/swipe-left only the changes since main   # find slop there, rank it, deal five cards
+/swipe-left                               # open the deck in your browser
+```
+
+<!-- demo GIF -->
+
+swipe-left is an agent skill. It hunts four flavours of slop with the `simplification-review` skill: over-engineered code (abstractions and helpers nobody needs), over-cautious code (checks for cases that can't happen), over-robust code (retries and fallbacks for failures that don't occur) and over-tested code (tests that repeat each other or pin details). Each find becomes a card: the code as the photo, a plain-words bio, the lines it would save. A swipe only records your decision; your code changes only through an action you choose.
+
+## Installing
+
+```bash
+npx skills add meffmadd/skills --skill swipe-left simplification-review
+```
+
+## Features
+
+- **Swipe:** ← remove, → keep, with keys and undo.
+- **History:** every swipe and chat per card, in a drawer, kept across runs.
+- **Live connection to your agent:** the agent waits on the page while you swipe.
+  - **Ask:** swipe up and type a question; the agent answers right away, and the card comes back with the answer.
+  - **Actions:** a left swipe can hand the card to the agent: *Fix in worktree*, *Find more like it*, or any action you ask it to add.
+
+## Built simple
+
+- **Any agent with a shell:** Claude Code, Pi or any other.
+- **A single HTML file** and a few Node scripts: no dependencies, no build. Requires Node ≥ 23.6.
+- **Plain JSON** in `.swipe-left/`, linted and readable in diffs.
