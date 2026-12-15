@@ -3,7 +3,7 @@ import { spawn } from "node:child_process";
 import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
-import { test } from "node:test";
+import { type TestContext, test } from "node:test";
 import { type Candidate, candidatePath, deck, lint, type Message, settingsPath, waiting } from "../skills/swipe-left/scripts/lint.ts";
 
 const skill = join(import.meta.dirname, "..", "skills", "swipe-left");
@@ -156,27 +156,33 @@ function run(script: string, args: string[], cwd?: string): Promise<{ code: numb
   });
 }
 
-test("serve records swipes and chats, hands questions to listen, takes answers back, and ends with done", async (t) => {
-  const root = repo(3, (c, i) => { if (i === 2) c.chat = [you("Old?"), agent("Old answer.")]; });
-  const child = spawn(process.execPath, [join(skill, "scripts", "serve.ts"), root], {
-    env: { ...process.env, SWIPE_LEFT_LISTEN_MS: "300", SWIPE_LEFT_DONE_GRACE_MS: "3000" },
-  });
-  let out = "";
-  child.stdout.on("data", (d) => { out += d; });
+// Starts serve.ts on a repository, stopped when the test ends; `env` shortens its timers.
+async function serve(t: TestContext, root: string, env: Record<string, string> = {}) {
+  const child = spawn(process.execPath, [join(skill, "scripts", "serve.ts"), root], { env: { ...process.env, ...env } });
   t.after(() => child.kill());
+  let out = "";
   const exited = new Promise<number | null>((ok) => child.on("exit", ok));
   const url = await new Promise<string>((ok, fail) => {
-    child.stdout.on("data", () => { const m = out.match(/http:\/\/\S+\//); if (m) ok(m[0]); });
+    child.stdout.on("data", (d) => { out += d; const m = out.match(/http:\/\/\S+\//); if (m) ok(m[0]); });
     child.on("exit", () => fail(new Error(`serve exited before listening:\n${out}`)));
   });
-  const post = (path: string, body: object) =>
-    fetch(`${url}api/${path}`, { method: "POST", body: JSON.stringify(body) }).then((r) => r.json());
+  return {
+    url, child, exited, out: () => out,
+    post: (path: string, body: object) => fetch(`${url}api/${path}`, { method: "POST", body: JSON.stringify(body) }).then((r) => r.json()),
+    state: () => fetch(`${url}api/deck`).then((r) => r.json()),
+    card: (id: string): Candidate => JSON.parse(readFileSync(candidatePath(root, id), "utf8")),
+  };
+}
+
+// A card's chat, one short string per entry.
+const shape = (c: Candidate) => (c.chat ?? []).map((m) => m.swipe ?? (m.action ? `action: ${m.action}` : `${m.from}: ${m.text}`));
+const id = (n: number) => `upload-retry-loop-${n}`;
+
+test("serve records swipes and chats, hands questions to listen, takes answers back, and ends with done", async (t) => {
+  const root = repo(3, (c, i) => { if (i === 2) c.chat = [you("Old?"), agent("Old answer.")]; });
+  const { url, post, state, card, exited } = await serve(t, root, { SWIPE_LEFT_LISTEN_MS: "300" });
   const decide = (body: object) => post("decide", body);
   const ask = (id: string, text: string, inDeck = true) => post("message", { id, text, ask: inDeck });
-  const state = () => fetch(`${url}api/deck`).then((r) => r.json());
-  const card = (id: string): Candidate => JSON.parse(readFileSync(candidatePath(root, id), "utf8"));
-  const id = (n: number) => `upload-retry-loop-${n}`;
-  const shape = (c: Candidate) => (c.chat ?? []).map((m) => m.swipe ?? `${m.from}: ${m.text}`);
 
   // Keep, remove and undo; a swipe goes into the card's chat.
   assert.equal((await state()).cards.length, 3);
@@ -227,16 +233,9 @@ test("serve records swipes and chats, hands questions to listen, takes answers b
 test("serve hands a left swipe's action to listen, and the deck waits for the report", async (t) => {
   const root = repo(2);
   writeFileSync(settingsPath(root), settingsExample);
-  const child = spawn(process.execPath, [join(skill, "scripts", "serve.ts"), root], { env: { ...process.env, SWIPE_LEFT_DONE_GRACE_MS: "3000" } });
-  t.after(() => child.kill());
-  let out = "";
-  const exited = new Promise<number | null>((ok) => child.on("exit", ok));
-  const url = await new Promise<string>((ok) => child.stdout.on("data", (d) => { out += d; const m = out.match(/http:\/\/\S+\//); if (m) ok(m[0]); }));
-  const post = (path: string, body: object) => fetch(`${url}api/${path}`, { method: "POST", body: JSON.stringify(body) }).then((r) => r.json());
-  const card = (id: string): Candidate => JSON.parse(readFileSync(candidatePath(root, id), "utf8"));
-  const shape = (c: Candidate) => (c.chat ?? []).map((m) => m.swipe ?? (m.action ? `action: ${m.action}` : `${m.from}: ${m.text}`));
+  const { url, post, state, card, exited } = await serve(t, root);
 
-  assert.deepEqual((await (await fetch(`${url}api/deck`)).json()).actions, ["Fix in worktree", "Find more like it"]);
+  assert.deepEqual((await state()).actions, ["Fix in worktree", "Find more like it"]);
   assert.match((await post("decide", { id: "upload-retry-loop-1", status: "keep", action: "Fix in worktree" })).error, /an action goes with remove/);
   assert.match((await post("decide", { id: "upload-retry-loop-1", status: "remove", action: "Dance" })).error, /an action goes with remove/);
 
@@ -251,7 +250,7 @@ test("serve hands a left swipe's action to listen, and the deck waits for the re
   assert.match((await post("action", { id: "upload-retry-loop-1", label: "Dance" })).error, /not an action/);
   assert.match((await run("listen.ts", [url])).out, /^action upload-retry-loop-1 \(Find more like it\)/);
   await post("decide", { id: "upload-retry-loop-2", status: "remove" });
-  assert.deepEqual((await (await fetch(`${url}api/deck`)).json()).waiting.map((w: { id: string }) => w.id), ["upload-retry-loop-1"]);
+  assert.deepEqual((await state()).waiting.map((w: { id: string }) => w.id), ["upload-retry-loop-1"]);
   const listening = run("listen.ts", [url]);
   assert.match((await run("answer.ts", ["upload-retry-loop-1", "Branch", "and", "issue", "done."], root)).out, /answered/);
   await post("finish", {});
@@ -263,16 +262,7 @@ test("serve takes keep and remove for any card, also while it waits, and undo ne
   // Cards 1 and 2 are the deck; card 3 is open beyond it.
   const root = repo(3, (c, i) => { if (i === 2) c.rank = 7; });
   writeFileSync(settingsPath(root), settingsExample);
-  const child = spawn(process.execPath, [join(skill, "scripts", "serve.ts"), root], { env: { ...process.env, SWIPE_LEFT_DONE_GRACE_MS: "3000" } });
-  t.after(() => child.kill());
-  let out = "";
-  const exited = new Promise<number | null>((ok) => child.on("exit", ok));
-  const url = await new Promise<string>((ok) => child.stdout.on("data", (d) => { out += d; const m = out.match(/http:\/\/\S+\//); if (m) ok(m[0]); }));
-  const post = (path: string, body: object) => fetch(`${url}api/${path}`, { method: "POST", body: JSON.stringify(body) }).then((r) => r.json());
-  const state = () => fetch(`${url}api/deck`).then((r) => r.json());
-  const card = (id: string): Candidate => JSON.parse(readFileSync(candidatePath(root, id), "utf8"));
-  const shape = (c: Candidate) => (c.chat ?? []).map((m) => m.swipe ?? (m.action ? `action: ${m.action}` : `${m.from}: ${m.text}`));
-  const id = (n: number) => `upload-retry-loop-${n}`;
+  const { url, post, state, card, exited } = await serve(t, root);
   const ids = (list: { id: string }[]) => list.map((c) => c.id);
 
   // A card kept while it waits stays decided: the answer still goes in, and the card never returns to the deck.
@@ -319,12 +309,7 @@ test("serve takes keep and remove for any card, also while it waits, and undo ne
 
 test("an ended deck waits for the human: more goes to listen, and a closed page ends the run", async (t) => {
   const root = repo(1);
-  const child = spawn(process.execPath, [join(skill, "scripts", "serve.ts"), root], { env: { ...process.env, SWIPE_LEFT_GONE_MS: "400" } });
-  t.after(() => child.kill());
-  let out = "";
-  const exited = new Promise<number | null>((ok) => child.on("exit", ok));
-  const url = await new Promise<string>((ok) => child.stdout.on("data", (d) => { out += d; const m = out.match(/http:\/\/\S+\//); if (m) ok(m[0]); }));
-  const post = (path: string, body: object) => fetch(`${url}api/${path}`, { method: "POST", body: JSON.stringify(body) }).then((r) => r.json());
+  const { url, post, state, child, exited } = await serve(t, root, { SWIPE_LEFT_GONE_MS: "400" });
 
   await post("decide", { id: "upload-retry-loop-1", status: "keep" });
   assert.equal((await post("more", {})).dealing, true);
@@ -336,7 +321,7 @@ test("an ended deck waits for the human: more goes to listen, and a closed page 
   // A new card ends the dealing; once the page is gone again, the run ends.
   const extra = { ...structuredClone(example), id: "upload-retry-loop-9", rank: 1 };
   writeFileSync(candidatePath(root, extra.id), JSON.stringify(extra));
-  const s = await (await fetch(`${url}api/deck`)).json();
+  const s = await state();
   assert.deepEqual([s.cards.map((c: Candidate) => c.id), s.dealing], [["upload-retry-loop-9"], false]);
   await post("decide", { id: "upload-retry-loop-9", status: "remove" });
   assert.match((await run("listen.ts", [url])).out, /^done\. removed: upload-retry-loop-9\. kept: upload-retry-loop-1\./);
@@ -345,21 +330,16 @@ test("an ended deck waits for the human: more goes to listen, and a closed page 
 
 test("a page that says bye ends an ended deck's run at once, unless it polls again", async (t) => {
   const root = repo(1);
-  const child = spawn(process.execPath, [join(skill, "scripts", "serve.ts"), root], { env: { ...process.env, SWIPE_LEFT_GONE_MS: "600000" } });
-  t.after(() => child.kill());
-  let out = "";
-  const exited = new Promise<number | null>((ok) => child.on("exit", ok));
-  const url = await new Promise<string>((ok) => child.stdout.on("data", (d) => { out += d; const m = out.match(/http:\/\/\S+\//); if (m) ok(m[0]); }));
-  const poll = () => fetch(`${url}api/deck`).then((r) => r.json());
+  const { url, post, state: poll, out, exited } = await serve(t, root);
   const bye = () => fetch(`${url}api/bye`, { method: "POST" });
 
   // A bye followed by a poll (a reload) keeps the run going.
-  await fetch(`${url}api/decide`, { method: "POST", body: JSON.stringify({ id: "upload-retry-loop-1", status: "keep" }) });
+  await post("decide", { id: "upload-retry-loop-1", status: "keep" });
   await poll();
   await bye();
   await poll();
   await new Promise((ok) => setTimeout(ok, 3000));
-  assert.doesNotMatch(out, /deck done/);
+  assert.doesNotMatch(out(), /deck done/);
 
   // A bye with nothing after it ends the run within seconds, long before the poll timeout.
   const listening = run("listen.ts", [url]);
@@ -372,9 +352,6 @@ test("a page that says bye ends an ended deck's run at once, unless it polls aga
 
 test("serve hands questions left from an earlier run to listen first", async (t) => {
   const root = repo(2, (c, i) => { if (i === 1) c.chat = [you("Still there?")]; });
-  const child = spawn(process.execPath, [join(skill, "scripts", "serve.ts"), root]);
-  t.after(() => child.kill());
-  let out = "";
-  const url = await new Promise<string>((ok) => child.stdout.on("data", (d) => { out += d; const m = out.match(/http:\/\/\S+\//); if (m) ok(m[0]); }));
+  const { url } = await serve(t, root);
   assert.match((await run("listen.ts", [url])).out, /^question upload-retry-loop-2: Still there\?/);
 });

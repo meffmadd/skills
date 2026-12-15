@@ -41,9 +41,9 @@ type Step = { before: string; after: string; event?: Event };
 const steps = new Map<string, Step[]>();
 // Each card's status before this run first decided it, so `done` lists only what this run changed.
 const startStatus = new Map<string, string>();
-// Events no listener has collected yet, and the listeners waiting for one.
+// Events the agent has not collected yet, and its listen request while that waits for one.
 const events: Event[] = [];
-const listeners: { res: ServerResponse; timer: ReturnType<typeof setTimeout> }[] = [];
+let listener: { res: ServerResponse; timer: ReturnType<typeof setTimeout> } | undefined;
 let finished = false;
 let dealing = false; // the human asked for more cards and the agent is dealing them
 let lastSeen = 0; // the page's last poll; 0 until the page has been opened
@@ -80,26 +80,25 @@ function deliver(res: ServerResponse, event: Event) {
 }
 
 function emit(event: Event) {
-  const listener = listeners.shift();
   if (!listener) return void events.push(event);
   clearTimeout(listener.timer);
   deliver(listener.res, event);
+  listener = undefined;
 }
 
 function listen(res: ServerResponse) {
   const event = events.shift();
   if (event) return deliver(res, event);
-  const listener = { res, timer: setTimeout(() => drop(listener, { type: "quiet" }), LISTEN_MS) };
-  listeners.push(listener);
-  res.on("close", () => drop(listener));
-}
-
-function drop(listener: (typeof listeners)[number], event?: Event) {
-  const i = listeners.indexOf(listener);
-  if (i < 0) return;
-  listeners.splice(i, 1);
-  clearTimeout(listener.timer);
-  if (event) send(listener.res, 200, event);
+  const hangUp = () => {
+    clearTimeout(timer);
+    if (listener?.res === res) listener = undefined;
+  };
+  const timer = setTimeout(() => {
+    hangUp();
+    send(res, 200, { type: "quiet" });
+  }, LISTEN_MS);
+  listener = { res, timer };
+  res.on("close", hangUp);
 }
 
 /**
