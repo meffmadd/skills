@@ -6,7 +6,7 @@ disable-model-invocation: true
 
 # Swipe left
 
-The repository keeps a ranked list of **candidates** (pieces of slop: over-engineered, over-cautious or over-robust code) in `.swipe-left/candidates/`, one `<id>.json` per candidate. The **deck** is the open candidates ranked 1 to 5. The human swipes each card in a browser: left removes, right keeps, up asks a question. A swipe is a record only: it sets the candidate's `status` and goes into its `chat`, and removals wait for a later request. The page's history shows every swiped card and every chat; the human asks questions there, about any card. A candidate whose last message is the human's is **waiting**: it stays out of the deck until you answer.
+The repository keeps a ranked list of **candidates** (pieces of slop: over-engineered, over-cautious, over-robust or over-tested code) in `.swipe-left/candidates/`, one `<id>.json` per candidate. The **deck** is the open candidates ranked 1 to 5. The human swipes each card in a browser: left removes, right keeps, up asks a question. A swipe is a record only: it sets the candidate's `status` and goes into its `chat`, and removals wait for a later request. The page's history shows every swiped card and every chat; the human asks questions there, about any card. A candidate whose last message is the human's is **waiting**: it stays out of the deck until you answer.
 
 Paths below are relative to this skill's directory. Run the scripts with Node â‰¥ 23.6 from the repository root.
 
@@ -30,7 +30,7 @@ Paths below are relative to this skill's directory. Run the scripts with Node â‰
 
 ## Refresh
 
-1. **Lint.** Run `node scripts/lint.ts`. Findings marked `stale` are the cards step 2 re-checks. Fix every other finding by hand.
+1. **Lint.** When `.swipe-left/` does not exist, run `node scripts/init.ts` first. Run `node scripts/lint.ts`. Findings marked `stale` are the cards step 2 re-checks. Fix every other finding by hand.
 2. **Re-check.** Bring every candidate up to `HEAD`:
    - **open**: re-read its files. Answer a waiting candidate's question with `scripts/answer.ts`, as in [Swipe](#swipe) step 3. Delete the candidate when the slop is gone or no longer holds. Otherwise update `file`, `line`, `excerpt` and `files` to the code as it is now.
    - **keep**: when `git diff --quiet <checked> -- <files>` reports a change, set it back to `open` and re-check it like an open candidate. Otherwise leave it alone.
@@ -44,7 +44,7 @@ Paths below are relative to this skill's directory. Run the scripts with Node â‰
 
 ## Settings
 
-`.swipe-left/settings.json` is the human's: it lists the **actions** a left swipe can trigger, each a button `label` and the `prompt` you follow when it is chosen. [`examples/settings.example.json`](examples/settings.example.json) shows the shape; without the file a left swipe only records the removal. Lint checks the file.
+`.swipe-left/settings.json` is the human's: it lists the **actions** a left swipe can trigger, each a button `label` and the `prompt` you follow when it is chosen. When the human asks for a new action or a change to one, edit the file and lint it; the page picks it up on its next refresh. `scripts/init.ts` writes it with two defaults, "Fix in worktree" and "Find more like it" ([`init/settings.json`](init/settings.json)); without the file a left swipe only records the removal. Lint checks the file.
 
 ## Candidate
 
@@ -52,7 +52,7 @@ Paths below are relative to this skill's directory. Run the scripts with Node â‰
 
 - `id`: kebab-case, the file's name without `.json`.
 - `title`: a name for the card, the way you'd nickname the code to a colleague.
-- `flavour`: `over-engineered`, `over-cautious` or `over-robust`, as in the review.
+- `flavour`: `over-engineered`, `over-cautious`, `over-robust` or `over-tested`, as in the review.
 - `kind`, `impact`: the review's primary kind and impact labels, in kebab-case.
 - `rank`: open candidates only.
 - `file`, `line`, `excerpt`: the card's photo, up to 15 lines copied verbatim from `file`, starting at `line`. Pick the lines that show the slop at a glance.

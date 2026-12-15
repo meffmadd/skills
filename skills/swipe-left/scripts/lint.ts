@@ -4,7 +4,7 @@
 import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
 import { isAbsolute, join, normalize, resolve } from "node:path";
 
-export const FLAVOURS = ["over-engineered", "over-cautious", "over-robust"];
+export const FLAVOURS = ["over-engineered", "over-cautious", "over-robust", "over-tested"];
 export const KINDS = ["scope", "concept", "structure", "implementation"];
 export const IMPACTS = ["behaviour-preserving", "breaking-change", "capability-removal", "guarantee-reduction"];
 export const STATUSES = ["open", "keep", "remove"];

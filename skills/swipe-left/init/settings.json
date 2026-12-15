@@ -1,12 +1,12 @@
 {
   "actions": [
     {
-      "label": "Fix it now",
-      "prompt": "Carry out the card's change on a new branch named after the card's id, run the repository's tests, and report the branch, what changed and whether the tests pass."
+      "label": "Fix in worktree",
+      "prompt": "Leave the current working copy untouched. Create a git worktree next to the repository on a new branch named swipe-left/<card id>, carry out the card's change there, and run the repository's tests. Report the branch, the worktree's path, what changed and whether the tests pass."
     },
     {
-      "label": "Create a GitHub issue",
-      "prompt": "Open a GitHub issue with gh: the card's title as the title; its bio, the change and a link to the file and line as the body. Report the issue's URL."
+      "label": "Find more like it",
+      "prompt": "The human removed this card, so look for the same kind of slop elsewhere in the repository. Write each supported find as a new open candidate, following the skill's Candidate rules, ranked after the existing open candidates, and lint until it prints ok. Report how many you added and their titles."
     }
   ]
 }

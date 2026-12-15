@@ -51,6 +51,7 @@
   .avatar.over-engineered { background: linear-gradient(135deg, #7b61ff, #3ca4ff); }
   .avatar.over-cautious { background: linear-gradient(135deg, #ffb547, #ff7a45); }
   .avatar.over-robust { background: linear-gradient(135deg, var(--brand-a), var(--brand-b)); }
+  .avatar.over-tested { background: linear-gradient(135deg, #1fbf8f, #2d9cff); }
   .avatar.keep { box-shadow: 0 0 0 3px var(--card), 0 0 0 6px var(--keep); }
   .avatar.remove { box-shadow: 0 0 0 3px var(--card), 0 0 0 6px var(--nope); }
   .avatar .mark { position: absolute; right: -4px; bottom: -4px; width: 22px; height: 22px; border-radius: 50%; display: grid; place-items: center; font-size: 12px; border: 2px solid var(--card); }
@@ -189,6 +190,7 @@
   .sheet-box button { display: flex; align-items: center; gap: 10px; width: 100%; border: 0; border-radius: 14px; padding: 12px 14px; margin-top: 8px; font-weight: 700; font-size: 15px; cursor: pointer; text-align: left; background: #fff1f4; color: #c2234b; }
   .sheet-box button kbd { font: 12px ui-monospace, Menlo, monospace; background: rgb(255 255 255 / 0.7); border-radius: 6px; padding: 1px 6px; color: var(--muted); }
   .sheet-box button.plain { background: var(--soft); color: var(--muted); }
+  .sheet-box .custom { margin: 14px 0 0; font-size: 13px; color: var(--muted); text-align: center; }
   .viewer { position: fixed; inset: 0; z-index: 25; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 14px; padding: 24px 16px; background: rgb(17 24 39 / 0.55); backdrop-filter: blur(4px); }
   .viewer[hidden] { display: none; }
   .viewer-card { position: relative; width: min(100%, 560px); height: min(100%, 760px); }
@@ -255,7 +257,7 @@
 </div>
 
 <div class="sheet" id="sheet" hidden>
-  <div class="sheet-box"><h3 id="sheet-title"></h3><p>Anything the agent should do about it?</p><div id="sheet-actions"></div><button class="plain" id="sheet-skip">Just remove <kbd>Esc</kbd></button></div>
+  <div class="sheet-box"><h3 id="sheet-title"></h3><p>Anything the agent should do about it?</p><div id="sheet-actions"></div><button class="plain" id="sheet-skip">Just remove <kbd>Esc</kbd></button><p class="custom">Ask your agent to add or change actions.</p></div>
 </div>
 
 <div class="viewer" id="viewer" hidden>
@@ -297,9 +299,10 @@
 
   // ---------- labels ----------
   const TIPS = {
-    "over-engineered": "More machinery than the job needs: abstractions, options or extension points nobody uses.",
-    "over-cautious": "Guards and checks for inputs or states that callers, types or earlier checks already rule out.",
+    "over-engineered": "More machinery than the job needs: abstractions, options, overly general functions or helpers used once.",
+    "over-cautious": "Guards and checks for cases already ruled out, or that would end in an acceptable error downstream anyway.",
     "over-robust": "Retries, fallbacks and recovery for failures that don't happen, or that another layer already handles.",
+    "over-tested": "Tests that repeat another test, pin implementation details, or check code too trivial to be worth the upkeep.",
     "scope": "Kind: drop a feature, option, compatibility path or guarantee.",
     "concept": "Kind: replace competing ideas or representations with one.",
     "structure": "Kind: move, merge or flatten files and modules.",

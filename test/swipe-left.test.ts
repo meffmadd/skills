@@ -101,9 +101,18 @@ for (const [name, edit, want] of broken) {
   });
 }
 
-const settingsExample = readFileSync(join(skill, "examples", "settings.example.json"), "utf8");
+const settingsExample = readFileSync(join(skill, "init", "settings.json"), "utf8");
 
-test("the example settings lint clean, and a chosen action waits for the agent's report", () => {
+test("init creates .swipe-left with its README and default settings, and keeps what exists", async () => {
+  const root = mkdtempSync(join(tmpdir(), "swipe-left-"));
+  assert.match((await run("init.ts", [root])).out, /created .swipe-left\/README.md\ncreated .swipe-left\/settings.json/);
+  assert.deepEqual(lint(root).findings, []);
+  writeFileSync(settingsPath(root), '{"actions": []}');
+  assert.equal((await run("init.ts", [root])).out, "");
+  assert.equal(readFileSync(settingsPath(root), "utf8"), '{"actions": []}');
+});
+
+test("the default settings lint clean, and a chosen action waits for the agent's report", () => {
   const root = repo(1, (c) => { c.chat = [{ from: "you", action: "Fix it now", at: "2026-01-01T10:00:00Z" }]; });
   writeFileSync(settingsPath(root), settingsExample);
   const { candidates, findings } = lint(root);
@@ -226,20 +235,20 @@ test("serve hands a left swipe's action to listen, and the deck waits for the re
   const card = (id: string): Candidate => JSON.parse(readFileSync(candidatePath(root, id), "utf8"));
   const shape = (c: Candidate) => (c.chat ?? []).map((m) => m.swipe ?? (m.action ? `action: ${m.action}` : `${m.from}: ${m.text}`));
 
-  assert.deepEqual((await (await fetch(`${url}api/deck`)).json()).actions, ["Fix it now", "Create a GitHub issue"]);
-  assert.match((await post("decide", { id: "upload-retry-loop-1", status: "keep", action: "Fix it now" })).error, /an action goes with remove/);
+  assert.deepEqual((await (await fetch(`${url}api/deck`)).json()).actions, ["Fix in worktree", "Find more like it"]);
+  assert.match((await post("decide", { id: "upload-retry-loop-1", status: "keep", action: "Fix in worktree" })).error, /an action goes with remove/);
   assert.match((await post("decide", { id: "upload-retry-loop-1", status: "remove", action: "Dance" })).error, /an action goes with remove/);
 
   // Remove with an action: listen hears the prompt, and the card waits for the report.
-  await post("decide", { id: "upload-retry-loop-1", status: "remove", action: "Fix it now" });
-  assert.deepEqual(shape(card("upload-retry-loop-1")), ["remove", "action: Fix it now"]);
+  await post("decide", { id: "upload-retry-loop-1", status: "remove", action: "Fix in worktree" });
+  assert.deepEqual(shape(card("upload-retry-loop-1")), ["remove", "action: Fix in worktree"]);
   const heard = (await run("listen.ts", [url])).out;
-  assert.match(heard, /^action upload-retry-loop-1 \(Fix it now\): Carry out the card's change/);
+  assert.match(heard, /^action upload-retry-loop-1 \(Fix in worktree\): Leave the current working copy untouched/);
 
   // A second action from the thread of a removed card; the last card swiped, the deck waits for both reports.
-  await post("action", { id: "upload-retry-loop-1", label: "Create a GitHub issue" });
+  await post("action", { id: "upload-retry-loop-1", label: "Find more like it" });
   assert.match((await post("action", { id: "upload-retry-loop-1", label: "Dance" })).error, /not an action/);
-  assert.match((await run("listen.ts", [url])).out, /^action upload-retry-loop-1 \(Create a GitHub issue\)/);
+  assert.match((await run("listen.ts", [url])).out, /^action upload-retry-loop-1 \(Find more like it\)/);
   await post("decide", { id: "upload-retry-loop-2", status: "remove" });
   assert.deepEqual((await (await fetch(`${url}api/deck`)).json()).waiting.map((w: { id: string }) => w.id), ["upload-retry-loop-1"]);
   const listening = run("listen.ts", [url]);
