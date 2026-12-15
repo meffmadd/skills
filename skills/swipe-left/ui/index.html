@@ -1,0 +1,864 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Swipe Left</title>
+<!-- Syntax highlighting; without network the code shows plain. -->
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/styles/atom-one-dark.min.css">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/highlight.min.js"></script>
+<style>
+  :root {
+    --brand-a: #fd267a; --brand-b: #ff6036;
+    --nope: #fe3c72; --keep: #20c97a; --undo: #f5b748; --ask: #2d9cff;
+    --page: #f3f4f6; --card: #ffffff; --ink: #21262e; --muted: #6b7280; --line: #e7e9ee; --soft: #f6f7f9;
+    --code-bg: #282c34; --code-ink: #abb2bf; --code-ln: #5c6370;
+    --shadow: 0 12px 40px rgb(17 24 39 / 0.14);
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; height: 100%; }
+  body { background: var(--page); color: var(--ink); font: 16px/1.5 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; display: flex; overflow: hidden; }
+  button { font: inherit; }
+
+  /* ---------- history panel ---------- */
+  aside {
+    position: fixed; left: 0; top: 0; bottom: 0; width: min(380px, 92vw); background: var(--card);
+    display: flex; flex-direction: column; z-index: 20;
+    transform: translateX(-102%); transition: transform 0.25s ease; box-shadow: 0 0 40px rgb(0 0 0 / 0.2);
+  }
+  body.drawer aside { transform: none; }
+  body.drawer .scrim { display: block; position: fixed; inset: 0; z-index: 19; background: rgb(17 24 39 / 0.35); }
+  .aside-head { display: flex; align-items: center; gap: 10px; padding: 16px 18px; color: #fff; background: linear-gradient(90deg, var(--brand-a), var(--brand-b)); }
+  .aside-head h2 { margin: 0; font-size: 18px; font-weight: 800; flex: 1; }
+  .aside-head button { display: grid; place-items: center; border: 0; background: rgb(255 255 255 / 0.2); color: #fff; width: 32px; height: 32px; border-radius: 50%; cursor: pointer; }
+  .list { flex: 1; overflow: auto; padding: 14px 0; }
+  .empty { color: var(--muted); font-size: 14px; padding: 8px 18px; }
+  .row { display: flex; align-items: center; gap: 12px; width: 100%; border: 0; background: none; padding: 10px 18px; cursor: pointer; text-align: left; color: var(--ink); }
+  .row:hover, .row.open { background: var(--soft); }
+  .row .text { flex: 1; min-width: 0; }
+  .row b { display: block; font-size: 15px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .row span.preview { display: block; font-size: 14px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .row .meta { flex: none; display: flex; flex-direction: column; align-items: flex-end; gap: 5px; }
+  .row time { font-size: 12px; color: var(--muted); }
+  .row .marks { display: flex; align-items: center; gap: 6px; min-height: 18px; }
+  .msgs { font-size: 12px; font-weight: 700; color: var(--ask); background: #e3f1ff; border-radius: 999px; padding: 1px 7px; }
+  .unread { flex: none; width: 10px; height: 10px; border-radius: 50%; background: var(--brand-a); }
+
+  .avatar {
+    position: relative; flex: none; width: 52px; height: 52px; border-radius: 50%; display: grid; place-items: center;
+    color: #fff; font-weight: 800; font-size: 17px; letter-spacing: -0.02em; margin: 0 auto;
+  }
+  .avatar.over-engineered { background: linear-gradient(135deg, #7b61ff, #3ca4ff); }
+  .avatar.over-cautious { background: linear-gradient(135deg, #ffb547, #ff7a45); }
+  .avatar.over-robust { background: linear-gradient(135deg, var(--brand-a), var(--brand-b)); }
+  .avatar.keep { box-shadow: 0 0 0 3px var(--card), 0 0 0 6px var(--keep); }
+  .avatar.remove { box-shadow: 0 0 0 3px var(--card), 0 0 0 6px var(--nope); }
+  .avatar .mark { position: absolute; right: -4px; bottom: -4px; width: 22px; height: 22px; border-radius: 50%; display: grid; place-items: center; font-size: 12px; border: 2px solid var(--card); }
+  .avatar.keep .mark { background: var(--keep); }
+  .avatar.remove .mark { background: var(--nope); }
+
+  .thread { flex: 1; min-height: 0; display: flex; flex-direction: column; }
+  .thread[hidden], .list[hidden] { display: none; }
+  .thread-head { display: flex; align-items: center; gap: 10px; padding: 12px 14px; border-bottom: 1px solid var(--line); }
+  .thread-head .back { border: 0; background: none; font-size: 22px; cursor: pointer; color: var(--muted); padding: 0 4px; }
+  .thread-head .avatar { width: 40px; height: 40px; font-size: 14px; margin: 0; }
+  .thread-head .avatar.keep, .thread-head .avatar.remove { box-shadow: none; }
+  .thread-head .text { flex: 1; min-width: 0; }
+  .thread-head b { display: block; font-size: 15px; line-height: 1.25; }
+  .pill { display: inline-block; font-size: 12px; font-weight: 700; border-radius: 999px; padding: 1px 9px; margin-top: 2px; }
+  .pill.keep { background: #e3f8ee; color: #128a52; }
+  .pill.remove { background: #ffe6ed; color: #d0234f; }
+  .pill.open { background: var(--soft); color: var(--muted); }
+  .pill.waiting { background: #e3f1ff; color: #1a73d1; }
+  .messages { flex: 1; overflow: auto; padding: 14px; display: flex; flex-direction: column; gap: 6px; }
+  .sys { align-self: center; font-size: 12.5px; color: var(--muted); margin: 6px 0; }
+  .bubble { max-width: 85%; padding: 9px 13px; border-radius: 18px; font-size: 15px; white-space: pre-wrap; overflow-wrap: anywhere; }
+  .bubble time { display: block; font-size: 11px; opacity: 0.7; margin-top: 3px; }
+  .bubble.you { align-self: flex-end; background: var(--ask); color: #fff; border-bottom-right-radius: 6px; }
+  .bubble.agent { align-self: flex-start; background: #eceef2; border-bottom-left-radius: 6px; }
+  .typing { align-self: flex-start; background: #eceef2; border-radius: 18px; border-bottom-left-radius: 6px; padding: 12px 14px; display: flex; gap: 4px; }
+  .typing i, .dots i { width: 7px; height: 7px; border-radius: 50%; background: #9aa1ad; animation: blink 1.2s infinite; }
+  .typing i:nth-child(2), .dots i:nth-child(2) { animation-delay: 0.2s; }
+  .typing i:nth-child(3), .dots i:nth-child(3) { animation-delay: 0.4s; }
+  .dots { flex: none; display: flex; gap: 3px; }
+  .dots i { width: 6px; height: 6px; background: var(--ask); }
+  @keyframes blink { 0%, 60%, 100% { opacity: 0.25; } 30% { opacity: 1; } }
+  .sys.action { background: #fff1f4; color: #c2234b; font-weight: 600; border-radius: 999px; padding: 3px 12px; }
+  .quick { display: flex; flex-wrap: wrap; gap: 8px; padding: 10px 12px 0; border-top: 1px solid var(--line); }
+  .quick[hidden] { display: none; }
+  .quick button { border: 1.5px solid var(--nope); color: var(--nope); background: var(--card); border-radius: 999px; padding: 5px 12px; font-size: 13px; font-weight: 700; cursor: pointer; }
+  .quick button:hover { background: #fff1f4; }
+  .quick + .composer { border-top: 0; }
+  .composer { display: flex; gap: 8px; align-items: flex-end; padding: 10px 12px 14px; border-top: 1px solid var(--line); }
+  .composer textarea { flex: 1; resize: none; max-height: 140px; min-height: 42px; border: 1.5px solid var(--line); border-radius: 21px; padding: 9px 14px; font: inherit; font-size: 15px; color: var(--ink); outline: none; }
+  .composer textarea:focus { border-color: var(--ask); }
+  .composer button { flex: none; height: 42px; border: 0; border-radius: 21px; padding: 0 16px; background: var(--ask); color: #fff; font-weight: 700; cursor: pointer; }
+  .composer button:disabled { opacity: 0.4; cursor: default; }
+  .composer-hint { font-size: 12px; color: var(--muted); padding: 0 16px 10px; margin-top: -6px; }
+
+  /* ---------- deck ---------- */
+  .main { flex: 1; min-width: 0; height: 100%; display: flex; flex-direction: column; align-items: center; padding: 14px 16px 18px; }
+  header { width: 100%; max-width: 560px; display: flex; align-items: center; margin-bottom: 14px; gap: 8px; }
+  header .tray { margin-left: auto; }
+  .logo { display: flex; align-items: center; gap: 8px; font-weight: 800; font-size: 24px; letter-spacing: -0.03em; }
+  .logo span { background: linear-gradient(90deg, var(--brand-a), var(--brand-b)); -webkit-background-clip: text; background-clip: text; color: transparent; }
+  .tray { display: flex; gap: 8px; align-items: center; }
+  .count { background: var(--card); border-radius: 999px; padding: 4px 12px; font-size: 13px; font-weight: 600; color: var(--muted); box-shadow: 0 2px 8px rgb(17 24 39 / 0.08); }
+  .count:empty { display: none; }
+  .wait { background: var(--ask); color: #fff; border-radius: 999px; padding: 4px 12px; font-size: 13px; font-weight: 700; box-shadow: 0 2px 8px rgb(45 156 255 / 0.35); border: 0; cursor: pointer; }
+  .wait[hidden] { display: none; }
+  .wait.back { background: var(--keep); box-shadow: 0 2px 8px rgb(32 201 122 / 0.4); animation: pulse 0.9s ease 3; }
+  @keyframes pulse { 50% { transform: scale(1.12); } }
+  .history-btn { flex: none; display: grid; place-items: center; position: relative; border: 0; width: 40px; height: 40px; border-radius: 12px; background: none; color: var(--ink); cursor: pointer; }
+  .history-btn:hover { background: rgb(17 24 39 / 0.06); }
+  .history-btn .unread { position: absolute; top: 2px; right: 2px; }
+
+  #stack { position: relative; width: 100%; max-width: 560px; flex: 1; min-height: 0; }
+  .card {
+    position: absolute; inset: 0; background: var(--card); border-radius: 22px; box-shadow: var(--shadow);
+    display: flex; flex-direction: column; overflow: hidden; touch-action: none; user-select: none; cursor: grab;
+    transition: transform 0.3s ease, opacity 0.3s ease;
+  }
+  .card.behind { transform: scale(0.955) translateY(14px); opacity: 0.7; pointer-events: none; }
+  .card.dragging { transition: none; cursor: grabbing; }
+
+  .photo { position: relative; flex: none; height: 290px; max-height: 50%; overflow: hidden; background: var(--code-bg); cursor: zoom-in; }
+  .photo .code { overflow: hidden; height: 100%; padding-top: 16px; }
+  .expand { position: absolute; top: 12px; right: 12px; display: grid; place-items: center; width: 32px; height: 32px; border-radius: 50%; background: rgb(255 255 255 / 0.14); color: #fff; pointer-events: none; }
+  .code { display: flex; font: 14px/1.6 ui-monospace, "SF Mono", "JetBrains Mono", Menlo, Consolas, monospace; }
+  .gutter { flex: none; padding: 0 1.2em 0 0.8em; text-align: right; color: var(--code-ln); white-space: pre; position: sticky; left: 0; background: var(--code-bg); }
+  .code pre { margin: 0; font: inherit; }
+  .code pre code.hljs { padding: 0 22px 0 0; background: none; color: var(--code-ink); white-space: pre; display: block; overflow: visible; }
+  .overlay { position: absolute; left: 0; right: 0; bottom: 0; padding: 64px 22px 16px; pointer-events: none; color: #fff; background: linear-gradient(to bottom, rgb(0 0 0 / 0), rgb(0 0 0 / 0.88) 60%); }
+  .overlay h2 { margin: 0; font-size: 28px; line-height: 1.15; font-weight: 800; letter-spacing: -0.02em; }
+  .overlay h2 small { font-weight: 400; font-size: 24px; opacity: 0.85; margin-left: 4px; }
+  .where { display: flex; align-items: center; gap: 6px; margin-top: 6px; font-size: 14px; opacity: 0.92; overflow-wrap: anywhere; }
+  .where svg { flex: none; }
+  .saves { margin-top: 3px; font-size: 15px; font-weight: 700; }
+  .saves small { font-weight: 400; opacity: 0.8; margin-left: 4px; }
+
+  .about { padding: 16px 22px 20px; overflow-x: hidden; overflow-y: auto; flex: 1; min-width: 0; overflow-wrap: anywhere; }
+  /* Tooltips hang from the whole row of chips, so they are never wider than the card. */
+  .chips { position: relative; display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 14px; }
+  .chip { border: 1.5px solid var(--line); border-radius: 999px; padding: 3px 12px; font-size: 13px; font-weight: 600; color: var(--muted); cursor: help; outline: none; }
+  .chip::after {
+    content: attr(data-tip); position: absolute; top: calc(100% + 6px); left: 0; z-index: 3; width: max-content; max-width: 100%;
+    padding: 8px 11px; border-radius: 10px; background: var(--ink); color: #fff; font-size: 13px; font-weight: 500; line-height: 1.4;
+    box-shadow: 0 8px 24px rgb(17 24 39 / 0.25); opacity: 0; pointer-events: none; transform: translateY(-3px); transition: opacity 0.12s, transform 0.12s;
+  }
+  .chip:not([data-tip])::after { display: none; }
+  .chip:hover::after, .chip:focus::after { opacity: 1; transform: none; }
+  .chip.flavour { border: 0; color: #fff; background: linear-gradient(90deg, var(--brand-a), var(--brand-b)); padding: 4.5px 13px; }
+  .label { font-size: 12px; font-weight: 700; letter-spacing: 0.08em; text-transform: uppercase; color: var(--muted); margin: 0 0 6px; }
+  .about p { margin: 0 0 12px; font-size: 16.5px; }
+  .change { background: var(--soft); border-radius: 14px; padding: 12px 14px; margin-top: 6px; font-size: 15px; }
+  .change .label { margin-bottom: 2px; }
+  .open-chat { margin-top: 12px; border: 0; background: none; color: var(--ask); font-weight: 700; cursor: pointer; padding: 0; }
+
+  .stamp { position: absolute; top: 26px; z-index: 2; padding: 2px 14px; border: 5px solid; border-radius: 10px; font-weight: 900; font-size: 40px; letter-spacing: 0.06em; opacity: 0; pointer-events: none; background: rgb(255 255 255 / 0.08); }
+  .stamp.nope { right: 26px; color: var(--nope); transform: rotate(14deg); }
+  .stamp.keep { left: 26px; color: var(--keep); transform: rotate(-14deg); }
+  .stamp.ask { top: auto; bottom: 40%; left: 50%; color: var(--ask); transform: translateX(-50%) rotate(-6deg); }
+
+  nav { display: flex; gap: 22px; margin-top: 18px; align-items: center; }
+  nav[hidden] { display: none; }
+  nav button { display: grid; place-items: center; border: 0; background: var(--card); border-radius: 50%; cursor: pointer; width: 68px; height: 68px; box-shadow: 0 6px 18px rgb(17 24 39 / 0.13); transition: transform 0.15s ease; }
+  nav button:hover:not(:disabled) { transform: scale(1.08); }
+  nav button:active:not(:disabled) { transform: scale(0.95); }
+  nav button.small { width: 50px; height: 50px; }
+  nav button:disabled { opacity: 0.4; cursor: default; }
+  .hint { color: var(--muted); font-size: 12.5px; margin-top: 10px; text-align: center; }
+  .hint[hidden] { display: none; }
+
+  .lightbox { position: fixed; inset: 0; z-index: 30; display: flex; align-items: center; justify-content: center; padding: 24px 16px; background: rgb(17 24 39 / 0.55); backdrop-filter: blur(4px); cursor: zoom-out; }
+  .lightbox[hidden] { display: none; }
+  .panel { width: max-content; min-width: min(100%, 560px); max-width: 100%; max-height: 100%; display: flex; flex-direction: column; background: var(--code-bg); border-radius: 18px; overflow: hidden; box-shadow: 0 24px 60px rgb(0 0 0 / 0.4); cursor: auto; }
+  .panel-head { display: flex; align-items: center; gap: 12px; padding: 14px 16px 12px 20px; color: #fff; border-bottom: 1px solid rgb(255 255 255 / 0.08); }
+  .panel-head div { flex: 1; min-width: 0; }
+  .panel-head b { display: block; font-size: 17px; }
+  .panel-head small { color: var(--code-ln); font: 13px ui-monospace, "SF Mono", Menlo, monospace; overflow-wrap: anywhere; }
+  .panel-head button { flex: none; width: 34px; height: 34px; border: 0; border-radius: 50%; background: rgb(255 255 255 / 0.1); color: #fff; font-size: 18px; cursor: pointer; }
+  .panel .code { overflow: auto; padding: 16px 0 18px; font-size: 14.5px; }
+
+  .sheet { position: fixed; inset: 0; z-index: 26; display: flex; align-items: flex-end; justify-content: center; background: rgb(17 24 39 / 0.35); }
+  .sheet[hidden] { display: none; }
+  .sheet-box { width: min(100%, 480px); background: var(--card); border-radius: 22px 22px 0 0; padding: 18px 18px 22px; box-shadow: 0 -12px 40px rgb(0 0 0 / 0.2); animation: rise 0.22s ease; }
+  @keyframes rise { from { transform: translateY(100%); } }
+  .sheet-box h3 { margin: 0 0 2px; font-size: 18px; }
+  .sheet-box p { margin: 0 0 14px; color: var(--muted); font-size: 14px; }
+  .sheet-box button { display: flex; align-items: center; gap: 10px; width: 100%; border: 0; border-radius: 14px; padding: 12px 14px; margin-top: 8px; font-weight: 700; font-size: 15px; cursor: pointer; text-align: left; background: #fff1f4; color: #c2234b; }
+  .sheet-box button kbd { font: 12px ui-monospace, Menlo, monospace; background: rgb(255 255 255 / 0.7); border-radius: 6px; padding: 1px 6px; color: var(--muted); }
+  .sheet-box button.plain { background: var(--soft); color: var(--muted); }
+  .viewer { position: fixed; inset: 0; z-index: 25; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 14px; padding: 24px 16px; background: rgb(17 24 39 / 0.55); backdrop-filter: blur(4px); }
+  .viewer[hidden] { display: none; }
+  .viewer-card { position: relative; width: min(100%, 560px); height: min(100%, 760px); }
+  .viewer-card .card { cursor: default; touch-action: auto; user-select: text; }
+  .viewer-bar { display: flex; gap: 10px; }
+  .viewer-bar button { border: 0; border-radius: 999px; padding: 9px 18px; font-weight: 700; cursor: pointer; background: var(--card); color: var(--ink); box-shadow: 0 6px 18px rgb(17 24 39 / 0.2); }
+  .viewer-bar button.primary { background: var(--ask); color: #fff; }
+  .verdict { position: absolute; top: 18px; right: 18px; z-index: 2; padding: 2px 12px; border: 4px solid; border-radius: 10px; font-weight: 900; font-size: 26px; letter-spacing: 0.06em; transform: rotate(12deg); background: rgb(255 255 255 / 0.08); pointer-events: none; }
+  .verdict.keep { color: var(--keep); }
+  .verdict.remove { color: var(--nope); }
+  .thread-head .show-card { border: 0; background: var(--soft); color: var(--ink); border-radius: 999px; padding: 5px 12px; font-size: 13px; font-weight: 700; cursor: pointer; }
+  .done { position: absolute; inset: 0; display: flex; flex-direction: column; justify-content: center; align-items: center; text-align: center; padding: 24px; }
+  .done h2 { margin: 0 0 12px; font-size: 40px; font-weight: 900; letter-spacing: -0.03em; background: linear-gradient(90deg, var(--brand-a), var(--brand-b)); -webkit-background-clip: text; background-clip: text; color: transparent; }
+  .done p { color: var(--muted); margin: 4px 0; max-width: 46ch; }
+  .done b { color: var(--ink); }
+  .error h2 { background: none; color: var(--nope); }
+  .scrim { display: none; }
+
+  @media (max-width: 520px) { .overlay h2 { font-size: 23px; } .code { font-size: 12.5px; } nav button { width: 58px; height: 58px; } }
+  @media (prefers-reduced-motion: reduce) { .card, nav button, aside { transition: none; } }
+</style>
+</head>
+<body>
+<aside id="history">
+  <div class="aside-head"><h2>History</h2><button id="close-history" aria-label="Close history">✕</button></div>
+  <div class="list" id="list"><div id="rows"></div></div>
+  <div class="thread" id="thread" hidden>
+    <div class="thread-head"><button class="back" id="back" aria-label="Back to history">‹</button><div id="thread-avatar"></div><div class="text"><b id="thread-title"></b><span id="thread-pill" class="pill"></span></div><button class="show-card" id="show-card">Card</button></div>
+    <div class="messages" id="messages"></div>
+    <div class="quick" id="quick" hidden></div>
+    <form class="composer" id="composer"><textarea id="compose" rows="1" maxlength="500" placeholder="Ask about this card…"></textarea><button type="submit" id="send" disabled>Send</button></form>
+    <div class="composer-hint" id="composer-hint"></div>
+  </div>
+</aside>
+<div class="scrim" id="scrim"></div>
+
+<div class="main">
+  <header>
+    <button class="history-btn" id="history-btn" aria-label="History" title="History">
+      <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><path d="M4 6h16M4 12h16M4 18h16"/></svg>
+    </button>
+    <div class="logo">
+      <svg width="26" height="26" viewBox="0 0 24 24" aria-hidden="true"><defs><linearGradient id="g" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#fd267a"/><stop offset="1" stop-color="#ff6036"/></linearGradient></defs><path fill="url(#g)" d="M12.6 1.5c.4 3.1-1.3 4.7-2.9 6.4C8 9.7 6.5 11.4 6.5 14.3A5.6 5.6 0 0 0 12 20a5.6 5.6 0 0 0 5.5-5.7c0-1.6-.5-3-1.3-4.2-.2 1.3-.9 2.3-2 2.8.6-4-1-8.5-1.6-11.4z"/></svg>
+      <span>swipe left</span>
+    </div>
+    <div class="tray"><button class="wait" id="wait" hidden></button><div class="count" id="count"></div></div>
+  </header>
+  <main id="stack"></main>
+  <nav id="nav">
+    <button id="undo" class="small" title="Undo (Backspace)" aria-label="Undo" disabled>
+      <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#f5b748" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M9 14 4 9l5-5"/><path d="M4 9h10.5a5.5 5.5 0 0 1 0 11H11"/></svg>
+    </button>
+    <button id="remove" title="Remove (←)" aria-label="Remove">
+      <svg width="30" height="30" viewBox="0 0 24 24" fill="none" stroke="#fe3c72" stroke-width="3.4" stroke-linecap="round"><path d="M6 6l12 12M18 6 6 18"/></svg>
+    </button>
+    <button id="ask" class="small" title="Ask about it (↑)" aria-label="Ask">
+      <svg width="24" height="24" viewBox="0 0 24 24" fill="#2d9cff"><path d="M12 2.5l2.9 6 6.6.8-4.9 4.5 1.3 6.5L12 17l-5.9 3.3 1.3-6.5L2.5 9.3l6.6-.8z"/></svg>
+    </button>
+    <button id="keep" title="Keep (→)" aria-label="Keep">
+      <svg width="30" height="30" viewBox="0 0 24 24" fill="#20c97a"><path d="M12 21s-7.5-4.6-9.6-9.3C1 8.4 3 5 6.4 5c2 0 3.3 1 4.1 2.3h3C14.3 6 15.6 5 17.6 5 21 5 23 8.4 21.6 11.7 19.5 16.4 12 21 12 21z"/></svg>
+    </button>
+  </nav>
+  <div class="hint" id="hint">← remove · → keep · ↑ ask · Backspace undo · tap the code to see it all</div>
+</div>
+
+<div class="sheet" id="sheet" hidden>
+  <div class="sheet-box"><h3 id="sheet-title"></h3><p>Anything the agent should do about it?</p><div id="sheet-actions"></div><button class="plain" id="sheet-skip">Just remove <kbd>Esc</kbd></button></div>
+</div>
+
+<div class="viewer" id="viewer" hidden>
+  <div class="viewer-card" id="viewer-card"></div>
+  <div class="viewer-bar"><button id="viewer-close">Close</button><button class="primary" id="viewer-chat">💬 Open chat</button></div>
+</div>
+
+<div class="lightbox" id="lightbox" hidden>
+  <div class="panel" role="dialog" aria-modal="true" aria-label="Code">
+    <div class="panel-head"><div><b id="lb-title"></b><small id="lb-where"></small></div><button id="lb-close" aria-label="Close (Esc)" title="Close (Esc)">✕</button></div>
+    <div id="lb-body"></div>
+  </div>
+</div>
+
+<script>
+  const $ = (id) => document.getElementById(id);
+  const stack = $("stack");
+  const buttons = { remove: $("remove"), keep: $("keep"), ask: $("ask"), undo: $("undo") };
+  const THRESHOLD = 120;
+
+  let cards = [];      // the deck in the order shown; answered cards join at the end
+  let all = [];        // every candidate, for the history
+  let waitingFor = []; // cards whose last message or action is the human's: { id, title }
+  let actions = [];    // labels of the actions in .swipe-left/settings.json
+  let busy = false;
+  let dragging = false;
+  let finished = false;
+  let openId = null;   // the card whose thread is open
+  const history = [];  // this run's swipes, for undo: { card, status }
+  const seen = new Map(); // agent messages seen per card
+  let flashTimer = null;
+
+  const el = (tag, cls, text) => {
+    const e = document.createElement(tag);
+    if (cls) e.className = cls;
+    if (text !== undefined) e.textContent = text;
+    return e;
+  };
+
+  // ---------- labels ----------
+  const TIPS = {
+    "over-engineered": "More machinery than the job needs: abstractions, options or extension points nobody uses.",
+    "over-cautious": "Guards and checks for inputs or states that callers, types or earlier checks already rule out.",
+    "over-robust": "Retries, fallbacks and recovery for failures that don't happen, or that another layer already handles.",
+    "scope": "Kind: drop a feature, option, compatibility path or guarantee.",
+    "concept": "Kind: replace competing ideas or representations with one.",
+    "structure": "Kind: move, merge or flatten files and modules.",
+    "implementation": "Kind: remove pass-throughs, duplicate state or extra machinery inside the code.",
+    "behaviour-preserving": "Everything that works today keeps working.",
+    "breaking-change": "Callers, configuration or stored data have to change with it.",
+    "capability-removal": "Something the code can do today goes away.",
+    "guarantee-reduction": "A protection gets weaker: safety, correctness or resilience.",
+  };
+  const REACHES = {
+    function: ["one function", "Reach: the change stays inside one function."],
+    file: ["one file", "Reach: the change stays inside one file."],
+    package: ["one package", "Reach: the change stays inside one package or directory."],
+    packages: ["several packages", "Reach: the change spreads across several packages."],
+  };
+  const SWIPED = { keep: "You swiped right 💚", remove: "You swiped left ✕", ask: "You swiped up to ask ★" };
+
+  function chip(label, cls, tip = TIPS[label]) {
+    const e = el("span", cls, label);
+    if (tip) { e.dataset.tip = tip; e.tabIndex = 0; }
+    return e;
+  }
+
+  const texts = (c) => (c.chat || []).filter((m) => m.text !== undefined);
+  const lastText = (c) => texts(c).at(-1);
+  const isWaiting = (c) => (c.chat || []).findLast((m) => m.text !== undefined || m.action !== undefined)?.from === "you";
+  const agentCount = (c) => texts(c).filter((m) => m.from === "agent").length;
+  const lastAt = (c, pick = () => true) => (c.chat || []).filter(pick).at(-1)?.at || "";
+  function initials(title) {
+    const words = title.split(/\s+/).filter((w) => /^\p{L}/u.test(w) && !/^(the|a|an)$/i.test(w));
+    return (words.slice(0, 2).map((w) => w[0]).join("") || "?").toUpperCase();
+  }
+  function avatar(c) {
+    const a = el("div", `avatar ${c.flavour} ${c.status === "open" ? "" : c.status}`, initials(c.title));
+    if (c.status !== "open") a.append(el("span", "mark", c.status === "keep" ? "♥" : "✕"));
+    return a;
+  }
+  function clock(at) {
+    const d = new Date(at);
+    const sameDay = d.toDateString() === new Date().toDateString();
+    return sameDay ? d.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }) : d.toLocaleDateString([], { month: "short", day: "numeric" });
+  }
+
+  // ---------- code ----------
+  const LANGUAGES = {
+    go: "go", py: "python", ts: "typescript", tsx: "typescript", mts: "typescript", js: "javascript", mjs: "javascript", jsx: "javascript",
+    rs: "rust", sh: "bash", bash: "bash", zsh: "bash", json: "json", yaml: "yaml", yml: "yaml", toml: "ini", md: "markdown",
+    sql: "sql", java: "java", kt: "kotlin", rb: "ruby", c: "c", h: "c", cpp: "cpp", cs: "csharp", swift: "swift",
+    php: "php", css: "css", scss: "scss", html: "xml", xml: "xml", lua: "lua", mod: "go",
+  };
+  function renderCode(c) {
+    const box = el("div", "code");
+    const n = c.excerpt.split("\n").length;
+    box.append(el("div", "gutter", Array.from({ length: n }, (_, i) => c.line + i).join("\n")));
+    const pre = el("pre");
+    const code = el("code", "hljs", c.excerpt);
+    const ext = (c.file.match(/\.([^./]+)$/) || [])[1]?.toLowerCase();
+    const lang = LANGUAGES[ext];
+    if (window.hljs) {
+      // highlight.js escapes the text it is given; its output is safe to insert.
+      code.innerHTML = lang && hljs.getLanguage(lang)
+        ? hljs.highlight(c.excerpt, { language: lang, ignoreIllegals: true }).value
+        : hljs.highlightAuto(c.excerpt).value;
+    }
+    pre.append(code);
+    box.append(pre);
+    return box;
+  }
+
+  const lightbox = $("lightbox");
+  function openCode(c) {
+    $("lb-title").textContent = c.title;
+    $("lb-where").textContent = c.file + ":" + c.line;
+    $("lb-body").replaceChildren(renderCode(c));
+    lightbox.hidden = false;
+  }
+  const closeCode = () => { lightbox.hidden = true; };
+  lightbox.addEventListener("click", (e) => { if (!e.target.closest(".panel")) closeCode(); });
+  $("lb-close").addEventListener("click", closeCode);
+
+  // ---------- card ----------
+  const EXPAND = '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 3h6v6M9 21H3v-6M21 3l-7 7M3 21l7-7"/></svg>';
+  const PIN = '<svg width="15" height="15" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 2a7 7 0 0 0-7 7c0 5.2 7 13 7 13s7-7.8 7-13a7 7 0 0 0-7-7zm0 9.5A2.5 2.5 0 1 1 12 6.5a2.5 2.5 0 0 1 0 5z"/></svg>';
+
+  function renderCard(c) {
+    const card = el("article", "card");
+    const photo = el("div", "photo");
+    const overlay = el("div", "overlay");
+    const h2 = el("h2", "", c.title);
+    if (c.rank) h2.append(el("small", "", "#" + c.rank));
+    const where = el("div", "where");
+    where.innerHTML = PIN; // fixed markup, no captured content
+    where.append(document.createTextNode(c.file + ":" + c.line));
+    const saves = el("div", "saves", `✂️ ${c.saves.code + c.saves.tests} lines lighter`);
+    saves.append(el("small", "", `${c.saves.code} code + ${c.saves.tests} tests`));
+    overlay.append(h2, where, saves);
+    const expand = el("div", "expand");
+    expand.innerHTML = EXPAND; // fixed markup, no captured content
+    photo.append(renderCode(c), expand, overlay);
+
+    const about = el("div", "about");
+    const chips = el("div", "chips");
+    chips.append(chip(c.flavour, "chip flavour"), chip(c.kind, "chip"), chip(`🧩 ${REACHES[c.reach][0]}`, "chip", REACHES[c.reach][1]));
+    for (const i of c.impact) chips.append(chip(i, "chip"));
+    about.append(chips, el("div", "label", "About"));
+    for (const para of c.bio.split(/\n\s*\n/)) about.append(el("p", "", para));
+    const t = texts(c);
+    const change = el("div", "change");
+    change.append(el("div", "label", "If it goes"), document.createTextNode(c.change));
+    about.append(change);
+    if (t.length) {
+      const open = el("button", "open-chat", `💬 Open chat (${t.length})`);
+      open.addEventListener("click", () => openThread(c.id));
+      about.append(open);
+    }
+    card.append(photo, about, el("div", "stamp keep", "KEEP"), el("div", "stamp nope", "NOPE"), el("div", "stamp ask", "ASK"));
+    return card;
+  }
+
+  // ---------- deck ----------
+  // Takes the server's state: cards it no longer has leave the deck, new ones join at the end.
+  function merge(data, front) {
+    const byId = new Map(data.cards.map((c) => [c.id, c]));
+    const kept = cards.filter((c) => byId.has(c.id)).map((c) => byId.get(c.id));
+    const fresh = data.cards.filter((c) => !kept.some((k) => k.id === c.id));
+    cards = kept.concat(fresh);
+    if (front) cards.sort((a, b) => (b.id === front) - (a.id === front));
+    all = data.candidates;
+    actions = data.actions || [];
+    const before = waitingFor;
+    waitingFor = data.waiting;
+    const back = before.filter((w) => !waitingFor.some((x) => x.id === w.id));
+    showWait(back.map((w) => all.find((c) => c.id === w.id)).filter(Boolean));
+  }
+
+  const wait = $("wait");
+  function showWait(back) {
+    if (back.length) {
+      wait.hidden = false;
+      wait.classList.add("back");
+      wait.textContent = `💬 Answer's back: ${back.map((b) => b.title).join(", ")}`;
+      wait.dataset.id = back[0].id;
+      clearTimeout(flashTimer);
+      flashTimer = setTimeout(() => { flashTimer = null; showWait([]); }, 6000);
+      return;
+    }
+    if (flashTimer) return;
+    wait.classList.remove("back");
+    wait.hidden = waitingFor.length === 0;
+    wait.textContent = `💬 ${waitingFor.length} waiting for an answer`;
+    wait.dataset.id = waitingFor[0]?.id || "";
+  }
+  wait.addEventListener("click", () => wait.dataset.id && openThread(wait.dataset.id));
+
+  function render() {
+    stack.replaceChildren();
+    $("count").textContent = cards.length ? `${history.length + 1} of ${history.length + cards.length}` : "";
+    buttons.undo.disabled = busy || history.length === 0 || cards.length === 0;
+    buttons.keep.disabled = buttons.remove.disabled = buttons.ask.disabled = busy || cards.length === 0;
+    if (cards.length === 0) return waitingFor.length ? renderWaiting() : renderDone();
+    if (cards[1]) {
+      const behind = renderCard(cards[1]);
+      behind.classList.add("behind");
+      stack.append(behind);
+    }
+    const top = renderCard(cards[0]);
+    stack.append(top);
+    drag(top, cards[0]);
+  }
+
+  function renderWaiting() {
+    const box = el("div", "done");
+    box.append(el("h2", "", "Hang on…"));
+    box.append(el("p", "", `The agent is answering ${waitingFor.length === 1 ? "your question" : `${waitingFor.length} questions`}: ${waitingFor.map((w) => w.title).join(", ")}.`));
+    box.append(el("p", "", "The card comes back here with the answer."));
+    stack.append(box);
+  }
+
+  function renderDone() {
+    finished = true;
+    const box = el("div", "done");
+    const names = (s) => history.filter((h) => h.status === s).map((h) => h.card.title).join(", ") || "none";
+    box.append(el("h2", "", "That's the deck"));
+    const removed = el("p"); removed.append(el("b", "", "Removed: "), document.createTextNode(names("remove")));
+    const kept = el("p"); kept.append(el("b", "", "Kept: "), document.createTextNode(names("keep")));
+    box.append(removed, kept, el("p", "", "Your choices and chats are saved in .swipe-left/. You can close this tab."));
+    stack.append(box);
+    $("nav").hidden = true;
+    $("hint").hidden = true;
+    $("composer").hidden = true;
+    $("composer-hint").textContent = "The run is over; ask again in the next one.";
+  }
+
+  function showError(msg) {
+    const box = el("div", "done error");
+    box.append(el("h2", "", "Something went wrong"), el("p", "", msg));
+    stack.replaceChildren(box);
+  }
+
+  async function post(path, body) {
+    const r = await fetch(path, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) });
+    const data = await r.json();
+    if (!r.ok) throw new Error(data.error || r.statusText);
+    return data;
+  }
+
+  function fling(top, status) {
+    top.querySelector(".stamp." + { keep: "keep", remove: "nope", ask: "ask" }[status]).style.opacity = "1";
+    if (status === "ask") top.style.transform = "translateY(-130%)";
+    else {
+      const dir = status === "keep" ? 1 : -1;
+      top.style.transform = `translateX(${dir * 150}%) rotate(${dir * 20}deg)`;
+    }
+    top.style.opacity = "0";
+  }
+
+  async function decide(status) {
+    if (busy || cards.length === 0) return;
+    busy = true;
+    const card = cards[0];
+    fling(stack.lastElementChild, status);
+    // The swipe and its action are saved together, so the deck is never done while the sheet is open.
+    const action = status === "remove" && actions.length ? await chooseAction(card) : null;
+    try {
+      const data = await post("/api/decide", { id: card.id, status, ...(action ? { action } : {}) });
+      history.push({ card, status });
+      merge(data);
+    } catch (e) {
+      busy = false;
+      return showError(e.message);
+    }
+    renderHistory();
+    setTimeout(() => { busy = false; render(); }, 220);
+  }
+
+  async function undo() {
+    if (busy || history.length === 0 || cards.length === 0) return;
+    busy = true;
+    const last = history[history.length - 1];
+    try {
+      const data = await post("/api/decide", { id: last.card.id, status: "undo" });
+      history.pop();
+      merge(data, last.card.id);
+    } catch (e) {
+      busy = false;
+      return showError(e.message);
+    }
+    busy = false;
+    render();
+    renderHistory();
+  }
+
+  function snapBack() {
+    const top = stack.lastElementChild;
+    if (top && top.classList.contains("card")) {
+      top.style.transform = "";
+      top.querySelectorAll(".stamp").forEach((s) => (s.style.opacity = "0"));
+    }
+  }
+
+  function drag(card, c) {
+    let x0 = null, y0 = 0, dx = 0, dy = 0, onPhoto = false;
+    const stamps = { keep: card.querySelector(".stamp.keep"), nope: card.querySelector(".stamp.nope"), ask: card.querySelector(".stamp.ask") };
+    card.addEventListener("pointerdown", (e) => {
+      if (e.target.closest("button")) return;
+      x0 = e.clientX; y0 = e.clientY; dx = 0; dy = 0;
+      dragging = true;
+      onPhoto = !!e.target.closest(".photo");
+      card.setPointerCapture(e.pointerId);
+      card.classList.add("dragging");
+    });
+    card.addEventListener("pointermove", (e) => {
+      if (x0 === null) return;
+      dx = e.clientX - x0;
+      dy = Math.min(0, e.clientY - y0);
+      const up = -dy > Math.abs(dx);
+      const clamp = (v) => String(Math.max(0, Math.min(1, v)));
+      card.style.transform = `translate(${dx}px, ${dy}px) rotate(${dx / 22}deg)`;
+      stamps.keep.style.opacity = up ? "0" : clamp(dx / THRESHOLD);
+      stamps.nope.style.opacity = up ? "0" : clamp(-dx / THRESHOLD);
+      stamps.ask.style.opacity = up ? clamp(-dy / THRESHOLD) : "0";
+    });
+    const end = () => {
+      if (x0 === null) return;
+      x0 = null;
+      dragging = false;
+      card.classList.remove("dragging");
+      if (-dy > THRESHOLD && -dy > Math.abs(dx)) { snapBack(); return openThread(c.id); }
+      if (Math.abs(dx) < 6 && -dy < 6 && onPhoto) { card.style.transform = ""; return openCode(c); }
+      if (dx > THRESHOLD) return decide("keep");
+      if (dx < -THRESHOLD) return decide("remove");
+      snapBack();
+    };
+    card.addEventListener("pointerup", end);
+    card.addEventListener("pointercancel", end);
+  }
+
+  // ---------- actions: what the agent should do about a removed card ----------
+  const sheet = $("sheet");
+  let choose = null; // resolves the open sheet with a label, or null for "just remove"
+  function chooseAction(card) {
+    return new Promise((resolve) => { choose = resolve; openSheet(card); });
+  }
+  function openSheet(card) {
+    $("sheet-title").textContent = `Removed “${card.title}”`;
+    const box = $("sheet-actions");
+    box.replaceChildren();
+    actions.forEach((label, i) => {
+      const b = el("button");
+      b.append(document.createTextNode(label));
+      if (i < 9) b.append(el("kbd", "", String(i + 1)));
+      b.addEventListener("click", () => closeSheet(label));
+      box.append(b);
+    });
+    sheet.hidden = false;
+  }
+  function closeSheet(label = null) {
+    sheet.hidden = true;
+    const done = choose;
+    choose = null;
+    done?.(label);
+  }
+  $("sheet-skip").addEventListener("click", () => closeSheet());
+  sheet.addEventListener("click", (e) => { if (e.target === sheet) closeSheet(); });
+
+  async function act(id, label) {
+    try {
+      merge(await post("/api/action", { id, label }));
+    } catch (e) {
+      return showError(e.message);
+    }
+    renderHistory();
+    render();
+  }
+
+  // ---------- viewer: a card shown again from the history ----------
+  const viewer = $("viewer");
+  let viewerId = null;
+  function showCard(id) {
+    const c = all.find((x) => x.id === id);
+    if (!c) return;
+    viewerId = id;
+    const card = renderCard(c);
+    if (c.status !== "open") card.append(el("div", "verdict " + c.status, c.status === "keep" ? "KEPT" : "REMOVED"));
+    card.querySelector(".open-chat")?.remove();
+    card.querySelector(".photo").addEventListener("click", () => openCode(c));
+    $("viewer-card").replaceChildren(card);
+    document.body.classList.remove("drawer");
+    viewer.hidden = false;
+  }
+  const closeCard = () => { viewer.hidden = true; viewerId = null; };
+  $("viewer-close").addEventListener("click", closeCard);
+  $("viewer-chat").addEventListener("click", () => { const id = viewerId; closeCard(); openThread(id); });
+  viewer.addEventListener("click", (e) => { if (e.target === viewer) closeCard(); });
+
+  // ---------- history ----------
+  const listView = $("list");
+  const threadView = $("thread");
+  const compose = $("compose");
+  const send = $("send");
+
+  // One row per card with any history, newest activity first.
+  function renderHistory() {
+    const rows = $("rows");
+    rows.replaceChildren();
+    const listed = all.filter((c) => (c.chat || []).length).sort((a, b) => lastAt(b).localeCompare(lastAt(a)));
+    if (!listed.length) rows.append(el("div", "empty", "Nothing here yet. Swipe a card, or swipe up to ask the agent about it."));
+    let unread = false;
+    for (const c of listed) {
+      const row = el("button", "row" + (c.id === openId ? " open" : ""));
+      row.title = c.title;
+      const last = c.chat.at(-1);
+      const text = el("div", "text");
+      const preview = last.swipe ? SWIPED[last.swipe] : last.action ? `You chose: ${last.action}` : (last.from === "you" ? "You: " : "") + last.text;
+      text.append(el("b", "", c.title), el("span", "preview", preview));
+      const meta = el("div", "meta");
+      meta.append(el("time", "", clock(last.at)));
+      const marks = el("div", "marks");
+      const n = texts(c).length;
+      if (n) marks.append(el("span", "msgs", `💬 ${n}`));
+      if (isWaiting(c)) {
+        const dots = el("span", "dots");
+        dots.append(el("i"), el("i"), el("i"));
+        marks.append(dots);
+      } else if (agentCount(c) > (seen.get(c.id) ?? 0) && c.id !== openId) {
+        marks.append(el("span", "unread"));
+        unread = true;
+      }
+      meta.append(marks);
+      row.append(avatar(c), text, meta);
+      row.addEventListener("click", () => openThread(c.id));
+      rows.append(row);
+    }
+    const btn = $("history-btn");
+    btn.querySelector(".unread")?.remove();
+    if (unread) btn.append(el("span", "unread"));
+    if (openId) renderThread();
+  }
+
+  function renderThread() {
+    const c = all.find((x) => x.id === openId);
+    if (!c) return closeThread();
+    seen.set(c.id, agentCount(c));
+    $("thread-avatar").replaceChildren(avatar(c));
+    $("thread-title").textContent = c.title;
+    const pill = $("thread-pill");
+    const state = isWaiting(c) ? "waiting" : c.status;
+    pill.className = "pill " + state;
+    pill.textContent = { waiting: "waiting for the agent", keep: "kept", remove: "removed", open: cards.some((x) => x.id === c.id) ? "in the deck" : "open" }[state];
+    const box = $("messages");
+    const atBottom = box.scrollHeight - box.scrollTop - box.clientHeight < 40;
+    box.replaceChildren();
+    if (!(c.chat || []).length) box.append(el("div", "sys", "No messages yet. Ask the agent anything about this card."));
+    for (const m of c.chat || []) {
+      if (m.swipe) box.append(el("div", "sys", `${SWIPED[m.swipe]} · ${clock(m.at)}`));
+      else if (m.action) box.append(el("div", "sys action", `You chose: ${m.action} · ${clock(m.at)}`));
+      else {
+        const b = el("div", "bubble " + m.from, m.text);
+        b.append(el("time", "", clock(m.at)));
+        box.append(b);
+      }
+    }
+    if (isWaiting(c)) {
+      const t = el("div", "typing");
+      t.append(el("i"), el("i"), el("i"));
+      box.append(t);
+    }
+    if (atBottom || box.dataset.id !== c.id) box.scrollTop = box.scrollHeight;
+    box.dataset.id = c.id;
+    const quick = $("quick");
+    quick.replaceChildren();
+    quick.hidden = finished || c.status !== "remove" || !actions.length;
+    for (const label of actions) {
+      const b = el("button", "", label);
+      b.addEventListener("click", () => act(c.id, label));
+      quick.append(b);
+    }
+    const inDeck = cards.some((x) => x.id === c.id);
+    $("composer-hint").textContent = finished ? "The run is over; ask again in the next one."
+      : inDeck ? "Asking puts the card aside until the agent answers." : "";
+  }
+
+  function openThread(id) {
+    openId = id;
+    listView.hidden = true;
+    threadView.hidden = false;
+    document.body.classList.add("drawer");
+    compose.value = "";
+    send.disabled = true;
+    renderHistory();
+    if (!finished) compose.focus();
+  }
+  function closeThread() {
+    openId = null;
+    threadView.hidden = true;
+    listView.hidden = false;
+    renderHistory();
+  }
+  const closeDrawer = () => { document.body.classList.remove("drawer"); closeThread(); };
+
+  compose.addEventListener("input", () => {
+    send.disabled = compose.value.trim() === "";
+    compose.style.height = "auto";
+    compose.style.height = compose.scrollHeight + "px";
+  });
+  compose.addEventListener("keydown", (e) => {
+    if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); if (!send.disabled) $("composer").requestSubmit(); }
+    if (e.key === "Escape") { compose.blur(); closeDrawer(); }
+  });
+  $("composer").addEventListener("submit", async (e) => {
+    e.preventDefault();
+    const text = compose.value.trim();
+    if (!text || busy || !openId) return;
+    const id = openId;
+    const card = cards.find((c) => c.id === id);
+    const ask = !!card; // a card of the deck is put aside until the answer comes
+    busy = true;
+    send.disabled = true;
+    const top = stack.lastElementChild;
+    if (ask && cards[0]?.id === id && top?.classList.contains("card")) fling(top, "ask");
+    try {
+      const data = await post("/api/message", { id, text, ask });
+      if (ask) history.push({ card, status: "ask" });
+      compose.value = "";
+      compose.style.height = "auto";
+      merge(data);
+    } catch (err) {
+      busy = false;
+      send.disabled = false;
+      return showError(err.message);
+    }
+    renderHistory();
+    setTimeout(() => { busy = false; render(); }, ask ? 220 : 0);
+  });
+
+  $("back").addEventListener("click", closeThread);
+  $("show-card").addEventListener("click", () => openId && showCard(openId));
+  $("history-btn").addEventListener("click", () => document.body.classList.add("drawer"));
+  $("close-history").addEventListener("click", closeDrawer);
+  $("scrim").addEventListener("click", closeDrawer);
+
+  // ---------- keys and buttons ----------
+  document.addEventListener("keydown", (e) => {
+    if (e.target === compose) return;
+    if (!sheet.hidden) {
+      const i = Number(e.key) - 1;
+      if (e.key === "Escape") closeSheet();
+      else if (i >= 0 && i < actions.length) closeSheet(actions[i]);
+      return;
+    }
+    if (!lightbox.hidden) { if (e.key === "Escape") closeCode(); return; }
+    if (!viewer.hidden) { if (e.key === "Escape") closeCard(); return; }
+    if (e.key === "Escape") return closeDrawer();
+    if (e.key === "ArrowRight") decide("keep");
+    else if (e.key === "ArrowLeft") decide("remove");
+    else if (e.key === "ArrowUp") { e.preventDefault(); if (cards[0] && !busy) openThread(cards[0].id); }
+    else if (e.key === "Backspace" || e.key === "z") { e.preventDefault(); undo(); }
+  });
+  buttons.keep.addEventListener("click", () => decide("keep"));
+  buttons.remove.addEventListener("click", () => decide("remove"));
+  buttons.ask.addEventListener("click", () => cards[0] && !busy && openThread(cards[0].id));
+  buttons.undo.addEventListener("click", undo);
+
+  // ---------- start and stay in sync ----------
+  fetch("/api/deck")
+    .then((r) => r.json())
+    .then((data) => {
+      if (data.error) throw new Error(data.error);
+      merge(data);
+      for (const c of all) seen.set(c.id, agentCount(c));
+      document.title = `Swipe Left · ${data.repo}`;
+      render();
+      renderHistory();
+      if (location.hash === "#history") {
+        $("history").style.transition = "none"; // open at once, without sliding in
+        document.body.classList.add("drawer");
+        requestAnimationFrame(() => requestAnimationFrame(() => ($("history").style.transition = "")));
+      }
+      setInterval(poll, 2000);
+    })
+    .catch((e) => showError(e.message));
+
+  // Picks up answers the agent writes while the human keeps swiping.
+  const key = () => JSON.stringify([cards.map((c) => c.id + ":" + (c.chat || []).length), all.map((c) => c.status + (c.chat || []).length)]);
+  async function poll() {
+    if (finished || busy || dragging) return;
+    let data;
+    try {
+      data = await (await fetch("/api/deck")).json();
+    } catch {
+      return; // the server stops once the deck is done
+    }
+    if (finished || busy || dragging || !data.cards) return;
+    const before = key();
+    merge(data);
+    if (key() === before && !(cards.length === 0 && waitingFor.length === 0)) return;
+    renderHistory();
+    render();
+  }
+</script>
+</body>
+</html>

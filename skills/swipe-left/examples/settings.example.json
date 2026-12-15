@@ -1,0 +1,12 @@
+{
+  "actions": [
+    {
+      "label": "Fix it now",
+      "prompt": "Carry out the card's change on a new branch named after the card's id, run the repository's tests, and report the branch, what changed and whether the tests pass."
+    },
+    {
+      "label": "Create a GitHub issue",
+      "prompt": "Open a GitHub issue with gh: the card's title as the title; its bio, the change and a link to the file and line as the body. Report the issue's URL."
+    }
+  ]
+}

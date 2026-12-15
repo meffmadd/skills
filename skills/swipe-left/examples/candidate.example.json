@@ -1,0 +1,18 @@
+{
+  "id": "upload-retry-loop",
+  "title": "The upload that tries five times",
+  "flavour": "over-robust",
+  "kind": "implementation",
+  "impact": ["guarantee-reduction"],
+  "rank": 2,
+  "file": "src/sync/upload.py",
+  "line": 18,
+  "files": ["src/sync/upload.py", "src/sync/config.py"],
+  "excerpt": "def upload(path: Path) -> None:\n    for attempt in range(config.UPLOAD_RETRIES):\n        try:\n            client.put(path)\n            return\n        except TransportError:\n            time.sleep(2 ** attempt)\n    raise UploadFailed(path)",
+  "bio": "Every upload gets five tries, and it waits longer after each one. But the only server it talks to is on the same machine, and the job that calls upload already runs again every minute when one fails.\n\nSo when the server is down, all the retries do is hold the job up for half a minute before it fails anyway.",
+  "change": "Call client.put once and let the minute-by-minute job do the retrying; drop UPLOAD_RETRIES from config.py.",
+  "saves": { "code": 9, "tests": 24 },
+  "reach": "packages",
+  "status": "open",
+  "checked": "3f9c2ab"
+}
