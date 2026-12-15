@@ -57,12 +57,13 @@ for (const c of start.candidates.filter(waiting)) {
   if (action) events.push({ type: "action", id: c.id, title: c.title, label: action.label, prompt: action.prompt });
 }
 
+// A card whose code moved during the run, say by an action's fix, leaves the deck until the agent updates it.
 function state() {
-  const { candidates, findings } = lint(root);
+  const { candidates, findings, stale } = lint(root);
   if (findings.length) throw new Error(findings.join("\n"));
   return {
     repo: basename(root),
-    cards: deck(candidates),
+    cards: deck(candidates, stale),
     waiting: candidates.filter(waiting).map((c) => ({ id: c.id, title: c.title })),
     candidates,
     actions: settings(root).actions.map((a) => a.label),

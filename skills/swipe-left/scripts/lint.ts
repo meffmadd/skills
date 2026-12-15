@@ -22,6 +22,8 @@ const MAX_BIO_WORDS = 90;
 const MAX_CHANGE_WORDS = 40;
 export const MAX_QUESTION_CHARS = 500;
 const MAX_ANSWER_WORDS = 120;
+// Ends the finding on an open candidate whose code moved: the next refresh brings it up to date.
+const STALE = "(stale: refresh)";
 
 /** One entry of a candidate's history: a swipe of the human's, or a message of the human's or the agent's. */
 export type Message = { from: "you" | "agent"; text?: string; swipe?: string; action?: string; at: string };
@@ -92,10 +94,11 @@ export const waiting = (c: Candidate) => c.chat?.findLast((m) => m.text !== unde
 /** The time now, as the chat records it. */
 export const now = () => new Date().toISOString().replace(/\.\d+Z$/, "Z");
 
-/** The open candidates ranked 1 to DECK_SIZE that wait for no answer, in rank order. */
-export function deck(candidates: Candidate[]): Candidate[] {
+/** The open candidates ranked 1 to DECK_SIZE that wait for no answer and whose code has not moved, in rank order. */
+export function deck(candidates: Candidate[], stale: string[] = []): Candidate[] {
   return candidates
     .filter((c) => c.status === "open" && typeof c.rank === "number" && c.rank <= DECK_SIZE && !waiting(c))
+    .filter((c) => !stale.some((f) => f.startsWith(`${c.id}.json:`)))
     .sort((a, b) => (a.rank ?? 0) - (b.rank ?? 0));
 }
 
@@ -171,7 +174,7 @@ function check(root: string, name: string, c: Record<string, unknown>): string[]
   if (c.status === "open" && out.length === 0) {
     for (const f of c.files as string[]) {
       const p = join(root, f);
-      if (!existsSync(p) || !statSync(p).isFile()) bad("files", `${f} does not exist (stale: refresh)`);
+      if (!existsSync(p) || !statSync(p).isFile()) bad("files", `${f} does not exist ${STALE}`);
     }
     const p = join(root, c.file as string);
     if (existsSync(p) && statSync(p).isFile()) {
@@ -179,18 +182,22 @@ function check(root: string, name: string, c: Record<string, unknown>): string[]
       const want = (c.excerpt as string).split("\n");
       const have = lines.slice((c.line as number) - 1, (c.line as number) - 1 + want.length);
       const same = want.length === have.length && want.every((l, i) => l.trimEnd() === have[i].trimEnd());
-      if (!same) bad("excerpt", `does not match ${c.file} from line ${c.line} (stale: refresh)`);
+      if (!same) bad("excerpt", `does not match ${c.file} from line ${c.line} ${STALE}`);
     }
   }
   return out;
 }
 
-/** Reads and checks every candidate. The candidates are returned only when there are no findings. */
-export function lint(root: string): { candidates: Candidate[]; findings: string[] } {
+/**
+ * Reads and checks every candidate. The candidates are returned only when there are no findings.
+ * A stale candidate, open with its code moved since, is not broken: it is returned, and its finding goes to `stale`.
+ */
+export function lint(root: string): { candidates: Candidate[]; findings: string[]; stale: string[] } {
   const dir = candidatesDir(root);
-  if (!existsSync(dir)) return { candidates: [], findings: [".swipe-left/candidates/ does not exist: run /swipe-left refresh"] };
+  if (!existsSync(dir)) return { candidates: [], findings: [".swipe-left/candidates/ does not exist: run /swipe-left refresh"], stale: [] };
 
   const findings: string[] = [];
+  const stale: string[] = [];
   const candidates: Candidate[] = [];
   for (const name of readdirSync(dir).sort()) {
     if (!name.endsWith(".json")) {
@@ -209,8 +216,10 @@ export function lint(root: string): { candidates: Candidate[]; findings: string[
       continue;
     }
     const own = check(root, name, c as Record<string, unknown>);
-    findings.push(...own);
-    if (own.length === 0) candidates.push(c as Candidate);
+    if (own.every((f) => f.endsWith(STALE))) {
+      stale.push(...own);
+      candidates.push(c as Candidate);
+    } else findings.push(...own);
   }
 
   const byRank = new Map<number, string>();
@@ -221,14 +230,14 @@ export function lint(root: string): { candidates: Candidate[]; findings: string[
     byRank.set(c.rank as number, c.id);
   }
   findings.push(...settings(root).findings);
-  return findings.length ? { candidates: [], findings } : { candidates, findings };
+  return findings.length ? { candidates: [], findings, stale } : { candidates, findings, stale };
 }
 
 if (import.meta.main) {
   const root = resolve(process.argv[2] ?? ".");
-  const { candidates, findings } = lint(root);
-  if (findings.length) {
-    for (const f of findings) console.log(f);
+  const { candidates, findings, stale } = lint(root);
+  if (findings.length || stale.length) {
+    for (const f of [...findings, ...stale]) console.log(f);
     process.exit(1);
   }
   const count = (s: string) => candidates.filter((c) => c.status === s).length;

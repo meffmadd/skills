@@ -88,8 +88,6 @@ const broken: [string, (c: Candidate & Record<string, unknown>, root: string) =>
   ["message with an action and a text", (c) => { c.chat = [{ ...you("Hi"), action: "Fix it now" }]; }, /needs exactly one of text, swipe or action/],
   ["agent acts", (c) => { c.chat = [{ from: "agent", action: "Fix it now", at: "2026-01-01T10:00:00Z" }]; }, /an action is the human's/],
   ["unknown message field", (c) => { c.chat = [{ ...you("Hi"), mood: "happy" } as Message]; }, /unknown field mood/],
-  ["excerpt drifted from the code", (c) => { c.line += 1; }, /excerpt: does not match .* \(stale: refresh\)/],
-  ["missing file", (c) => { c.files = [...c.files, "src/gone.py"]; }, /src\/gone.py does not exist/],
 ];
 
 for (const [name, edit, want] of broken) {
@@ -98,6 +96,18 @@ for (const [name, edit, want] of broken) {
     const { candidates, findings } = lint(root);
     assert.ok(findings.some((f) => want.test(f)), findings.join("\n"));
     assert.deepEqual(candidates, []);
+  });
+}
+
+for (const [name, edit, want] of [
+  ["excerpt drifted from the code", (c) => { c.line += 1; }, /excerpt: does not match .* \(stale: refresh\)/],
+  ["missing file", (c) => { c.files = [...c.files, "src/gone.py"]; }, /src\/gone.py does not exist \(stale: refresh\)/],
+] as [string, (c: Candidate) => void, RegExp][]) {
+  test(`stale: ${name} is not a finding, and keeps the card out of the deck`, () => {
+    const { candidates, findings, stale } = lint(repo(2, (c, i) => { if (i === 0) edit(c); }));
+    assert.deepEqual(findings, []);
+    assert.match(stale.join("\n"), want);
+    assert.deepEqual([candidates.length, deck(candidates, stale).map((c) => c.rank)], [2, [2]]);
   });
 }
 
@@ -348,6 +358,16 @@ test("a page that says bye ends an ended deck's run at once, unless it polls aga
   assert.match((await listening).out, /^done\. removed: none\. kept: upload-retry-loop-1\./);
   assert.ok(Date.now() - since < 5000);
   assert.equal(await exited, 0);
+});
+
+test("serve keeps going when an action moves the code under another card, which leaves the deck", async (t) => {
+  const root = repo(2);
+  const { post, state, card } = await serve(t, root);
+  const source = join(root, example.file);
+  writeFileSync(source, `# a fix above it\n${readFileSync(source, "utf8")}`);
+  assert.deepEqual((await state()).cards.map((c: Candidate) => c.id), []);
+  assert.equal((await post("decide", { id: id(1), status: "keep" })).error, undefined);
+  assert.equal(card(id(1)).status, "keep");
 });
 
 test("serve hands questions left from an earlier run to listen first", async (t) => {
