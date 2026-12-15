@@ -4,6 +4,7 @@ My personal skills repository.
 
 | Skill | Purpose |
 | --- | --- |
+| [demo-gif](skills/demo-gif/SKILL.md) | Record a GIF of a web page from a storyboard of clicks, drags and typing, played in Chrome. |
 | [grill-with-code](skills/grill-with-code/SKILL.md) | Grill a plan or design, showing each option as a code sketch; writes no docs. |
 | [simplification-review](skills/simplification-review/SKILL.md) | Rank evidence-backed opportunities to remove superfluous abstractions, mechanisms, and optional features. |
 | [swipe-left](skills/swipe-left/SKILL.md) | Swipe through a deck of the codebase's over-engineered, over-cautious, over-robust and over-tested code: keep or remove. |
@@ -24,6 +25,16 @@ pi install git:github.com/meffmadd/skills
 ```
 
 ## Usage
+
+### demo-gif
+
+Ask your agent for a demo GIF of a web page; it writes a storyboard and runs:
+
+```bash
+node skills/demo-gif/scripts/gif.ts docs/demo.storyboard.json
+```
+
+Needs Node ≥ 23.6, Google Chrome, `ffmpeg` and `gifski`. Details in [skills/demo-gif/README.md](skills/demo-gif/README.md).
 
 ### grill-with-code
 
