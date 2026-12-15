@@ -1,6 +1,6 @@
 ---
 name: simplification-review
-description: Rank simplifications in supported scope, concepts, file structure, and implementation. Use when assessing overengineering, fragmented modules, or what can be consolidated or removed.
+description: Rank simplifications in supported scope, concepts, file structure, and implementation. Use when assessing overengineered, over-cautious or over-robust code, fragmented modules, or what can be consolidated or removed.
 ---
 
 # Simplification review
@@ -27,7 +27,12 @@ Produce evidence-backed simplification options. Review only unless implementatio
 
 1. **Scope.** State the core behaviour and guarantees to preserve from the request and relevant specifications. Treat simplicity claims and line budgets as hypotheses to investigate.
 
-2. **Trace.** Follow the actual workflow from inputs through execution to outputs. Inspect callers, configuration, and tests for each candidate. Search for unused interfaces, pass-throughs, duplicated state or work, lifecycle constraints, speculative extensibility, compatibility scaffolding, and tests pinning implementation details. Record what each mechanism currently enables or protects; qualify uncertain dynamic or external usage.
+2. **Trace.** Follow the actual workflow from inputs through execution to outputs. Inspect callers, configuration, and tests for each candidate. Hunt three **flavours** of slop:
+   - **Over-engineered:** unused interfaces, pass-throughs, duplicated state or work, lifecycle constraints, speculative extensibility, compatibility scaffolding, and tests pinning implementation details.
+   - **Over-cautious:** guards, validation, and defaults for inputs or states that callers, types, or earlier checks already rule out.
+   - **Over-robust:** retries, fallbacks, recovery paths, and redundancy for failures that do not occur in practice or that another layer already handles.
+
+   Record what each mechanism currently enables or protects; qualify uncertain dynamic or external usage.
 
    Inspect the file tree alongside dependency and workflow traces. Look for responsibilities scattered across technical-layer directories, files repeatedly read or changed together, one-consumer helpers separated from their owner, redundant nesting, and re-export chains without a useful interface. Identify the cohesive module each proposed grouping would create.
 
@@ -47,6 +52,6 @@ Produce evidence-backed simplification options. Review only unless implementatio
 
    Mark conflicts with documented requirements. When a feature's value depends on actual use, make the recommendation conditional. Judge dispensability by present needs and obligations, not implementation length; useful abstractions may be worth keeping.
 
-4. **Rank.** Group findings by primary kind in priority order: scope reduction, conceptual simplification, structural simplification, then implementation simplification. Within each group, rank by decreasing superfluousness, including navigation and coordination burden, not estimated line savings. Priority determines presentation, not permission to discard required behaviour or guarantees. Each item includes a file/symbol reference, kind, impact labels, concrete evidence, the smallest change, the complexity removed, and how to validate retained behaviour and contracts. Label speculative findings explicitly; report only supported candidates rather than filling a quota. Omit empty groups.
+4. **Rank.** Group findings by primary kind in priority order: scope reduction, conceptual simplification, structural simplification, then implementation simplification. Within each group, rank by decreasing superfluousness, including navigation and coordination burden, not estimated line savings. Priority determines presentation, not permission to discard required behaviour or guarantees. Each item includes a file/symbol reference, flavour, kind, impact labels, concrete evidence, the smallest change, the complexity removed, and how to validate retained behaviour and contracts. Label speculative findings explicitly; report only supported candidates rather than filling a quota. Omit empty groups.
 
 Close with what earns its keep and the smallest plausible remaining workflow. Qualify size estimates by their scope and retained guarantees.
